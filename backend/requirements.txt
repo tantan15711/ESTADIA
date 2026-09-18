@@ -1,0 +1,8 @@
+Django==5.2.17
+djangorestframework==3.16.1
+drf-spectacular==0.29.0
+django-environ==0.13.0
+psycopg[binary]==3.3.5
+jsonschema==4.26.0
+whitenoise==6.12.0
+waitress==3.0.2

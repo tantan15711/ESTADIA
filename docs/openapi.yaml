@@ -1,0 +1,483 @@
+openapi: 3.0.3
+info:
+  title: SGOE API
+  version: 0.1.0
+  description: Base de autenticacion, catalogos y borradores. Reglas institucionales
+    pendientes de validacion.
+paths:
+  /api/v1/auth/csrf/:
+    get:
+      operationId: auth_csrf_retrieve
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Csrf'
+          description: ''
+  /api/v1/auth/login/:
+    post:
+      operationId: auth_login_create
+      tags:
+      - auth
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthResponse'
+          description: ''
+  /api/v1/auth/logout/:
+    post:
+      operationId: auth_logout_create
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/auth/me/:
+    get:
+      operationId: auth_me_retrieve
+      tags:
+      - auth
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+          description: ''
+  /api/v1/forms/:
+    get:
+      operationId: forms_list
+      tags:
+      - forms
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/FormDefinition'
+          description: ''
+  /api/v1/forms/{code}/:
+    get:
+      operationId: forms_retrieve
+      parameters:
+      - in: path
+        name: code
+        schema:
+          type: string
+        description: Un valor único que identifique este form definition.
+        required: true
+      tags:
+      - forms
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FormDefinition'
+          description: ''
+  /api/v1/health/:
+    get:
+      operationId: health_retrieve
+      tags:
+      - health
+      security:
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+          description: ''
+  /api/v1/records/:
+    get:
+      operationId: records_list
+      parameters:
+      - in: query
+        name: form
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: Un número de página dentro del conjunto de resultados paginado.
+        schema:
+          type: integer
+      - in: query
+        name: search
+        schema:
+          type: string
+      - in: query
+        name: year
+        schema:
+          type: integer
+      tags:
+      - records
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedRecordList'
+          description: ''
+    post:
+      operationId: records_create
+      tags:
+      - records
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RecordRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Record'
+          description: ''
+  /api/v1/records/{id}/:
+    get:
+      operationId: records_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Un Cadena UUID que identifique este record.
+        required: true
+      tags:
+      - records
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Record'
+          description: ''
+    patch:
+      operationId: records_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Un Cadena UUID que identifique este record.
+        required: true
+      tags:
+      - records
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedRecordRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Record'
+          description: ''
+components:
+  schemas:
+    AuthResponse:
+      type: object
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+        csrf_token:
+          type: string
+      required:
+      - csrf_token
+      - user
+    Csrf:
+      type: object
+      properties:
+        csrf_token:
+          type: string
+      required:
+      - csrf_token
+    FormDefinition:
+      type: object
+      properties:
+        code:
+          type: string
+          maxLength: 60
+          pattern: ^[-a-zA-Z0-9_]+$
+        name:
+          type: string
+          maxLength: 150
+        periods_per_year:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        schema_version:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+        data_schema: {}
+      required:
+      - code
+      - name
+    Health:
+      type: object
+      properties:
+        status:
+          type: string
+      required:
+      - status
+    LoginRequest:
+      type: object
+      properties:
+        username:
+          type: string
+          minLength: 1
+          maxLength: 150
+        password:
+          type: string
+          writeOnly: true
+          minLength: 1
+          maxLength: 1024
+      required:
+      - password
+      - username
+    PaginatedRecordList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Record'
+    PatchedRecordRequest:
+      type: object
+      properties:
+        form:
+          type: string
+          minLength: 1
+        title:
+          type: string
+          minLength: 1
+          maxLength: 180
+        year:
+          type: integer
+          maximum: 2100
+          minimum: 2000
+        period:
+          type: integer
+          maximum: 4
+          minimum: 1
+        data: {}
+        version:
+          type: integer
+          minimum: 1
+    Record:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        form:
+          type: string
+        form_name:
+          type: string
+          readOnly: true
+        owner:
+          type: integer
+          readOnly: true
+        owner_name:
+          type: string
+          readOnly: true
+        department:
+          type: string
+          format: uuid
+          readOnly: true
+        department_name:
+          type: string
+          readOnly: true
+        title:
+          type: string
+          maxLength: 180
+        year:
+          type: integer
+          maximum: 2100
+          minimum: 2000
+        period:
+          type: integer
+          maximum: 4
+          minimum: 1
+        status:
+          type: string
+          readOnly: true
+        data: {}
+        schema_version:
+          type: integer
+          readOnly: true
+        version:
+          type: integer
+          minimum: 1
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        can_edit:
+          type: boolean
+          readOnly: true
+      required:
+      - can_edit
+      - created_at
+      - department
+      - department_name
+      - form
+      - form_name
+      - id
+      - owner
+      - owner_name
+      - period
+      - schema_version
+      - status
+      - title
+      - updated_at
+      - year
+    RecordRequest:
+      type: object
+      properties:
+        form:
+          type: string
+          minLength: 1
+        title:
+          type: string
+          minLength: 1
+          maxLength: 180
+        year:
+          type: integer
+          maximum: 2100
+          minimum: 2000
+        period:
+          type: integer
+          maximum: 4
+          minimum: 1
+        data: {}
+        version:
+          type: integer
+          minimum: 1
+      required:
+      - form
+      - period
+      - title
+      - year
+    RoleEnum:
+      enum:
+      - superadmin
+      - director
+      - auxiliar
+      - trabajador
+      type: string
+      description: |-
+        * `superadmin` - Superadministrador
+        * `director` - Director
+        * `auxiliar` - Auxiliar
+        * `trabajador` - Trabajador
+    User:
+      type: object
+      properties:
+        id:
+          type: integer
+          readOnly: true
+        username:
+          type: string
+          title: Nombre de usuario
+          description: Obligatorio. Longitud máxima 150 caracteres alfanuméricos.
+            Letras, dígitos y @/./+/-/_ únicamente.
+          pattern: ^[\w.@+-]+$
+          maxLength: 150
+        first_name:
+          type: string
+          title: Nombre
+          maxLength: 150
+        last_name:
+          type: string
+          title: Apellido
+          maxLength: 150
+        role:
+          $ref: '#/components/schemas/RoleEnum'
+        role_label:
+          type: string
+          readOnly: true
+        department:
+          type: string
+          format: uuid
+          nullable: true
+        department_name:
+          type: string
+          readOnly: true
+      required:
+      - department_name
+      - id
+      - role_label
+      - username
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: sessionid

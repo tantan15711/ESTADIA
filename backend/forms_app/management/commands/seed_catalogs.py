@@ -1,0 +1,17 @@
+from django.core.management.base import BaseCommand
+from django.db import transaction
+from accounts.models import Department
+from forms_app.models import FormDefinition
+from forms_app.registry import FORM_DEFINITIONS
+
+
+class Command(BaseCommand):
+    help = 'Create initial catalogs without changing existing schemas or accounts.'
+
+    @transaction.atomic
+    def handle(self, *args, **options):
+        Department.objects.get_or_create(name='Planeacion Educativa')
+        for definition in FORM_DEFINITIONS:
+            code, defaults = definition['code'], {k: v for k, v in definition.items() if k != 'code'}
+            _, created = FormDefinition.objects.get_or_create(code=code, defaults=defaults)
+            self.stdout.write(f'{code}: {"created" if created else "unchanged"}')

@@ -1,0 +1,29 @@
+import { useState } from 'react';
+import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { FileText, FolderOpen, LogOut } from 'lucide-react';
+import { useAuth } from '../auth/AuthContext';
+
+export default function AppLayout() {
+  const { user, logout, hasUnsavedChanges } = useAuth();
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const navigate = useNavigate();
+  async function signOut() {
+    if (hasUnsavedChanges && !window.confirm('Hay cambios sin guardar. ¿Cerrar sesion?')) return;
+    setBusy(true);
+    try { await logout(); navigate('/'); } catch (e) { setError(e.message); } finally { setBusy(false); }
+  }
+  return <div className="app-shell">
+    <header className="topbar">
+      <NavLink className="brand" to="/" aria-label="SGOE inicio"><img src="/uptap-logo.png" alt="Universidad Politecnica de Tapachula" /><span>SGOE<small>Planeacion Educativa</small></span></NavLink>
+      <div className="account"><span>{user.first_name || user.username}<small>{user.role_label}</small></span><button className="icon-button" onClick={signOut} disabled={busy} aria-label="Cerrar sesion" title="Cerrar sesion"><LogOut size={19} /></button></div>
+    </header>
+    <nav className="main-nav" aria-label="Navegacion principal">
+      <NavLink end to="/"><FileText size={18} />Formatos</NavLink>
+      <NavLink to="/registros"><FolderOpen size={18} />Registros</NavLink>
+      <span className="department">{user.department_name || 'Sin departamento asignado'}</span>
+    </nav>
+    <main>{error && <p className="error" role="alert">{error}</p>}<Outlet /></main>
+    <footer className="app-footer">Universidad Politecnica de Tapachula<span>SGOE · Desarrollo</span></footer>
+  </div>;
+}
