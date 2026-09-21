@@ -1,4 +1,10 @@
-"""Initial draft schemas, not approved institutional templates. Bump schema_version when changing a contract."""
+"""Schemas iniciales de borradores, no plantillas institucionales aprobadas.
+
+seed_catalogs los copia solo al crear cada codigo. Cambiar este archivo no
+actualiza bases existentes: elevar schema_version y preparar una migracion
+de datos para el catalogo y sus borradores. Sin required se acepta data parcial;
+additionalProperties=False rechaza campos no acordados con backend.
+"""
 
 NOTES = {'type': 'string', 'maxLength': 5000, 'title': 'Observaciones'}
 FORM_DEFINITIONS = [

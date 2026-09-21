@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Plus, Search, RefreshCw } from 'lucide-react';
 import { formsApi, recordsApi } from '../api/client';
 
+/** Listado paginado del ambito autorizado; filtros aplicados al enviar el formulario. */
 export default function RecordsPage() {
   const [forms, setForms] = useState([]);
   const [filters, setFilters] = useState({ search: '', form: '', year: '', page: 1 });
@@ -12,12 +13,14 @@ export default function RecordsPage() {
   const [reload, setReload] = useState(0);
   useEffect(() => { formsApi.list().then(setForms).catch((e) => setError(e.message)); }, []);
   useEffect(() => {
+    // Ignorar respuestas de consultas anteriores al cambiar filtros o desmontar.
     let active = true;
     setLoading(true); setError('');
     recordsApi.list(filters).then((data) => { if (active) setResult(data); }).catch((e) => { if (active) setError(e.message); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [filters, reload]);
   function search(event) {
+    // Una nueva consulta vuelve a la pagina 1; cambiar un input no consulta aun.
     event.preventDefault(); const values = new FormData(event.currentTarget);
     setFilters({ search: values.get('search'), year: values.get('year'), form: values.get('form'), page: 1 });
   }

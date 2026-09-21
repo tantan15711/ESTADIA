@@ -1,3 +1,5 @@
+"""CLI Django: delega migraciones, pruebas y comandos propios usando config.settings."""
+
 import os
 import sys
 

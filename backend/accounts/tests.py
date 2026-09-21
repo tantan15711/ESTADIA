@@ -1,3 +1,5 @@
+"""Pruebas de sesion real con CSRF obligatorio y base temporal de Django."""
+
 from django.core.cache import cache
 from django.test import TestCase
 from rest_framework.test import APIClient
@@ -5,18 +7,27 @@ from .models import User
 
 
 class SessionTests(TestCase):
+    """Cubre cookies, logout, usuarios inactivos, origen y limite de login.
+
+    Las claves literales son datos sinteticos exclusivos de la base de pruebas.
+    """
+
     @classmethod
     def setUpTestData(cls):
+        """Crea la identidad de prueba una vez para esta clase."""
         cls.user = User.objects.create_user(username='tester', password='Test-only-password-123!')
 
     def setUp(self):
+        """Reinicia el throttle y conserva la comprobacion CSRF del cliente real."""
         cache.clear()
         self.client = APIClient(enforce_csrf_checks=True)
 
     def csrf(self):
+        """Obtiene token y cookie a traves del mismo endpoint que usa React."""
         return self.client.get('/api/v1/auth/csrf/').json()['csrf_token']
 
     def sign_in(self):
+        """Inicia sesion con credenciales sinteticas y el token CSRF vigente."""
         return self.client.post('/api/v1/auth/login/', {
             'username': 'tester', 'password': 'Test-only-password-123!',
         }, format='json', HTTP_X_CSRFTOKEN=self.csrf())

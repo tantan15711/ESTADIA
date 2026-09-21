@@ -1,5 +1,7 @@
 # Frontend SGOE
 
+Guia de arquitectura, flujos y mantenimiento: [Documentacion del codigo](../docs/CODIGO.md).
+
 Abrir esta carpeta en VS Code. Ejecutar `pnpm install --frozen-lockfile` y `pnpm dev`. Django debe correr en `http://127.0.0.1:8000`; no se usa autenticacion simulada. El README de la raiz explica como instalar el backend y crear una cuenta.
 
 ## Donde editar

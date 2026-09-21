@@ -1,5 +1,7 @@
 import { defineConfig } from '@playwright/test';
 
+// Requiere servidores ya activos: esta configuracion no los inicia ni crea cuentas.
+// Un worker limita escrituras concurrentes con la misma cuenta/base de desarrollo.
 export default defineConfig({
   testDir: './e2e',
   fullyParallel: false,

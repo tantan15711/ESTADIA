@@ -4,6 +4,7 @@ import { ArrowUpRight, CalendarDays, ClipboardList, FileText } from 'lucide-reac
 import { formsApi } from '../api/client';
 
 const ICONS = { 'planeacion-cuatrimestral': CalendarDays, 'capacitacion-anual': ClipboardList, 'informe-trimestral': FileText };
+/** Consulta formatos activos y enlaza cada codigo con una nueva captura. */
 export default function FormsPage() {
   const [forms, setForms] = useState([]);
   const [error, setError] = useState('');

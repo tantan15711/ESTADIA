@@ -8,6 +8,7 @@ paths:
   /api/v1/auth/csrf/:
     get:
       operationId: auth_csrf_retrieve
+      description: Entrega un token CSRF incluso a visitantes anonimos, sin cachearlo.
       tags:
       - auth
       security:
@@ -23,6 +24,7 @@ paths:
   /api/v1/auth/login/:
     post:
       operationId: auth_login_create
+      description: Abre una sesion con CSRF obligatorio y limite de 10 intentos/minuto.
       tags:
       - auth
       requestBody:
@@ -44,6 +46,8 @@ paths:
   /api/v1/auth/logout/:
     post:
       operationId: auth_logout_create
+      description: Invalida la sesion autenticada; el POST requiere CSRF y devuelve
+        204.
       tags:
       - auth
       security:
@@ -54,6 +58,8 @@ paths:
   /api/v1/auth/me/:
     get:
       operationId: auth_me_retrieve
+      description: Recupera la identidad de la sesion actual, sin almacenar la respuesta
+        en cache.
       tags:
       - auth
       security:
@@ -68,6 +74,7 @@ paths:
   /api/v1/forms/:
     get:
       operationId: forms_list
+      description: Consulta formatos activos; devuelve una lista sin paginacion.
       tags:
       - forms
       security:
@@ -84,6 +91,7 @@ paths:
   /api/v1/forms/{code}/:
     get:
       operationId: forms_retrieve
+      description: Consulta formatos activos; devuelve una lista sin paginacion.
       parameters:
       - in: path
         name: code
@@ -105,6 +113,8 @@ paths:
   /api/v1/health/:
     get:
       operationId: health_retrieve
+      description: Comprueba el proceso HTTP sin autenticar ni verificar la base de
+        datos.
       tags:
       - health
       security:
@@ -119,6 +129,8 @@ paths:
   /api/v1/records/:
     get:
       operationId: records_list
+      description: Lista, crea, consulta y actualiza borradores; no admite PUT ni
+        DELETE.
       parameters:
       - in: query
         name: form
@@ -151,6 +163,8 @@ paths:
           description: ''
     post:
       operationId: records_create
+      description: Lista, crea, consulta y actualiza borradores; no admite PUT ni
+        DELETE.
       tags:
       - records
       requestBody:
@@ -171,6 +185,8 @@ paths:
   /api/v1/records/{id}/:
     get:
       operationId: records_retrieve
+      description: Lista, crea, consulta y actualiza borradores; no admite PUT ni
+        DELETE.
       parameters:
       - in: path
         name: id
@@ -192,6 +208,8 @@ paths:
           description: ''
     patch:
       operationId: records_partial_update
+      description: Lista, crea, consulta y actualiza borradores; no admite PUT ni
+        DELETE.
       parameters:
       - in: path
         name: id
@@ -220,6 +238,7 @@ components:
   schemas:
     AuthResponse:
       type: object
+      description: Describe para OpenAPI el usuario y token CSRF renovado tras login.
       properties:
         user:
           $ref: '#/components/schemas/User'
@@ -230,6 +249,7 @@ components:
       - user
     Csrf:
       type: object
+      description: Describe el token que el cliente recibe por JSON, no leyendo cookies.
       properties:
         csrf_token:
           type: string
@@ -237,6 +257,8 @@ components:
       - csrf_token
     FormDefinition:
       type: object
+      description: Expone el contrato y calendario de formatos activos, sin operaciones
+        de alta.
       properties:
         code:
           type: string
@@ -261,6 +283,7 @@ components:
       - name
     Health:
       type: object
+      description: Describe la respuesta de disponibilidad del proceso HTTP.
       properties:
         status:
           type: string
@@ -268,6 +291,7 @@ components:
       - status
     LoginRequest:
       type: object
+      description: Valida la entrada sin recortar espacios de la contrasena.
       properties:
         username:
           type: string
@@ -306,6 +330,11 @@ components:
             $ref: '#/components/schemas/Record'
     PatchedRecordRequest:
       type: object
+      description: |-
+        Valida borradores parciales contra el JSON Schema almacenado en el catalogo.
+
+        Los campos comunes viven en Record; los propios de cada formato en data.
+        La vista asigna propietario/departamento y realiza el control concurrente.
       properties:
         form:
           type: string
@@ -328,6 +357,11 @@ components:
           minimum: 1
     Record:
       type: object
+      description: |-
+        Valida borradores parciales contra el JSON Schema almacenado en el catalogo.
+
+        Los campos comunes viven en Record; los propios de cada formato en data.
+        La vista asigna propietario/departamento y realiza el control concurrente.
       properties:
         id:
           type: string
@@ -382,6 +416,8 @@ components:
           readOnly: true
         can_edit:
           type: boolean
+          description: Orienta la interfaz; no sustituye la comprobacion de permisos
+            del servidor.
           readOnly: true
       required:
       - can_edit
@@ -401,6 +437,11 @@ components:
       - year
     RecordRequest:
       type: object
+      description: |-
+        Valida borradores parciales contra el JSON Schema almacenado en el catalogo.
+
+        Los campos comunes viven en Record; los propios de cada formato en data.
+        La vista asigna propietario/departamento y realiza el control concurrente.
       properties:
         form:
           type: string
@@ -440,6 +481,7 @@ components:
         * `trabajador` - Trabajador
     User:
       type: object
+      description: Datos de identidad para React, con etiquetas y departamento nullable.
       properties:
         id:
           type: integer

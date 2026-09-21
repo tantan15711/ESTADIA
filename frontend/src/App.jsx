@@ -6,6 +6,7 @@ import FormsPage from './pages/FormsPage';
 import RecordsPage from './pages/RecordsPage';
 import RecordEditorPage from './pages/RecordEditorPage';
 
+/** Rutas de la SPA tras restaurar sesion; la autorizacion real siempre vive en Django. */
 export default function App() {
   const { user, loading } = useAuth();
   if (loading) return <div className="loading" role="status">Cargando sesion...</div>;

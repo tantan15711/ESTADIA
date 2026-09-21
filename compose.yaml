@@ -1,3 +1,5 @@
+# Solo PostgreSQL local: Django y Vite se arrancan por separado.
+# POSTGRES_PASSWORD se recibe del entorno o .env de Compose, no de backend/.env.
 services:
   db:
     image: postgres:16
@@ -15,4 +17,5 @@ services:
       timeout: 5s
       retries: 10
 volumes:
+  # Conserva datos entre reinicios. down -v elimina este volumen.
   postgres_data:

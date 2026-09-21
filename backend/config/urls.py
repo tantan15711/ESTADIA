@@ -1,3 +1,9 @@
+"""Rutas publicas de salud/CSRF/login, sesion, API v1 y administrador.
+
+El router deriva listado/detalle de los viewsets. Conservar el slash final
+en llamadas del cliente, especialmente en POST y PATCH.
+"""
+
 from django.contrib import admin
 from django.urls import include, path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView

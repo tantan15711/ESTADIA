@@ -1,6 +1,11 @@
+/**
+ * Transporte unico de la API: JSON, cookies del mismo origen y CSRF en memoria.
+ * Nunca reintenta escrituras automaticamente ni guarda credenciales en localStorage.
+ */
 const BASE = '/api/v1';
 let csrfToken = null;
 
+/** Error HTTP con details original; status=0 representa fallo de transporte. */
 export class ApiError extends Error {
   constructor(status, details) {
     const flatten = (value) => typeof value === 'string' ? value : Array.isArray(value)
@@ -11,9 +16,20 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Ejecuta una llamada relativa a /api/v1 y devuelve su JSON (null para 204).
+ * @param {string} path Ruta con slash inicial/final, y query opcional.
+ * @param {Object} [options] Opciones de la solicitud.
+ * @param {string} [options.method='GET'] Metodo HTTP en mayusculas.
+ * @param {Object} [options.body] Cuerpo serializable; no pasar FormData.
+ * @param {AbortSignal} [options.signal] Cancelacion opcional del consumidor.
+ * @returns {Promise<Object|Array|null>} Cuerpo recibido, sin envolverlo.
+ * @throws {ApiError} Respuesta HTTP fallida o fallo de red; AbortError se propaga.
+ */
 export async function request(path, { method = 'GET', body, signal } = {}) {
   const writing = !['GET', 'HEAD', 'OPTIONS'].includes(method);
   if (writing && !csrfToken) {
+    // La cookie CSRF es HttpOnly; obtener el token por el endpoint publico.
     const csrf = await request('/auth/csrf/');
     csrfToken = csrf.csrf_token;
   }
@@ -31,20 +47,29 @@ export async function request(path, { method = 'GET', body, signal } = {}) {
   const contentType = response.headers.get('content-type') || '';
   const data = response.status === 204 ? null : contentType.includes('application/json') ? await response.json() : null;
   if (!response.ok) {
+    // Preparar un nuevo token para el proximo intento manual, sin repetir el POST/PATCH.
     if (response.status === 403) csrfToken = null;
     throw new ApiError(response.status, data || { detail: 'El servidor no esta disponible. Intenta de nuevo.' });
   }
+  // Django rota el token al iniciar sesion: reemplazar tambien la copia en memoria.
   if (data?.csrf_token) csrfToken = data.csrf_token;
   return data;
 }
 
+/** Sesion: me devuelve usuario; login devuelve {user, csrf_token}; logout invalida. */
 export const authApi = {
   me: () => request('/auth/me/'),
   login: (credentials) => request('/auth/login/', { method: 'POST', body: credentials }),
   logout: async () => { await request('/auth/logout/', { method: 'POST' }); csrfToken = null; },
 };
 
+/** Catalogo no paginado de definiciones activas, incluido su JSON Schema. */
 export const formsApi = { list: () => request('/forms/') };
+/**
+ * Borradores: list acepta form/year/search/page y devuelve una pagina DRF.
+ * get/create/update devuelven un registro. update requiere version; data reemplaza
+ * el objeto completo. Un 409 exige resolver el conflicto, no incrementar a ciegas.
+ */
 export const recordsApi = {
   list: (filters = {}) => request(`/records/?${new URLSearchParams(Object.entries(filters).filter(([, value]) => value !== ''))}`),
   get: (id) => request(`/records/${id}/`),

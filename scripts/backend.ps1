@@ -1,3 +1,14 @@
+<#
+.SYNOPSIS
+Inicia Django con el entorno virtual existente, solo en la interfaz local.
+.DESCRIPTION
+No instala paquetes ni aplica migraciones. Resuelve backend desde la ubicacion
+del script y restaura la carpeta original al terminar.
+.PARAMETER Port
+Puerto HTTP de desarrollo; por defecto 8000. Ajustar VITE_BACKEND_TARGET si cambia.
+.EXAMPLE
+.\scripts\backend.ps1 -Port 8000
+#>
 param([int]$Port = 8000)
 $ErrorActionPreference = 'Stop'
 $backend = Join-Path $PSScriptRoot '../backend'

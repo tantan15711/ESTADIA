@@ -1,8 +1,15 @@
+"""Politica inicial de acceso: separar visibilidad de permiso de escritura."""
+
 from django.db.models import Q
 from rest_framework.permissions import BasePermission, SAFE_METHODS
 
 
 def visible_records(queryset, user):
+    """Filtra un queryset para un usuario autenticado antes de listar o buscar UUID.
+
+    Todos ven lo propio; el director tambien ve su departamento; solo el
+    superusuario Django ve todo. Un registro fuera de alcance devuelve 404.
+    """
     if user.is_superuser:
         return queryset
     scope = Q(owner=user)
@@ -12,9 +19,16 @@ def visible_records(queryset, user):
 
 
 def can_edit(record, user):
+    """Permite escribir solo al propietario o al superusuario Django."""
     return user.is_superuser or record.owner_id == user.id
 
 
 class RecordPermission(BasePermission):
+    """Protege escrituras sobre objetos previamente filtrados por visible_records.
+
+    No usar esta clase sola: los metodos de lectura dependen del queryset
+    restringido y la vista debe exigir autenticacion por separado.
+    """
+
     def has_object_permission(self, request, view, obj):
         return request.method in SAFE_METHODS or can_edit(obj, request.user)

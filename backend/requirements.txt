@@ -1,8 +1,13 @@
+# Framework web, ORM, sesiones y administrador.
 Django==5.2.17
+# API JSON y generacion del contrato OpenAPI.
 djangorestframework==3.16.1
 drf-spectacular==0.29.0
+# Variables de entorno y adaptador PostgreSQL (SQLite viene con Python).
 django-environ==0.13.0
 psycopg[binary]==3.3.5
+# Validacion del contenido dinamico de cada formato.
 jsonschema==4.26.0
+# Archivos estaticos Django y servidor WSGI disponible para despliegue.
 whitenoise==6.12.0
 waitress==3.0.2

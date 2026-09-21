@@ -3,12 +3,14 @@ import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { FileText, FolderOpen, LogOut } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 
+/** Encabezado, navegacion y Outlet compartidos por las paginas autenticadas. */
 export default function AppLayout() {
   const { user, logout, hasUnsavedChanges } = useAuth();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
   async function signOut() {
+    // Consultar el estado del editor antes de invalidar la sesion del servidor.
     if (hasUnsavedChanges && !window.confirm('Hay cambios sin guardar. ¿Cerrar sesion?')) return;
     setBusy(true);
     try { await logout(); navigate('/'); } catch (e) { setError(e.message); } finally { setBusy(false); }

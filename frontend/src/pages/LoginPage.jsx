@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 
+/** Formulario de acceso real; AuthProvider conserva identidad y el cliente gestiona CSRF. */
 export default function LoginPage() {
   const { login, error: initialError } = useAuth();
   const [error, setError] = useState('');

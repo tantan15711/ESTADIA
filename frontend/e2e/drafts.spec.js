@@ -1,5 +1,8 @@
 import { test, expect } from '@playwright/test';
 
+// El mismo escenario corre en escritorio y movil. Crea borradores sinteticos que
+// permanecen en la BD; usar exclusivamente una cuenta y una base de pruebas.
+// E2E_PASSWORD es obligatorio; capturas/trazas pueden contener datos de esa cuenta.
 test('session, persistent draft, filtering and logout', async ({ page }, testInfo) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
@@ -16,11 +19,13 @@ test('session, persistent draft, filtering and logout', async ({ page }, testInf
   await page.getByLabel('Area de trabajo').fill('Pruebas de desarrollo');
   await page.getByLabel('Descripcion de actividades').fill('Borrador de prueba automatizada, sin datos institucionales.');
   page.once('dialog', (dialog) => dialog.dismiss());
+  // Cancelar la salida debe conservar el contenido aun no guardado.
   await page.getByRole('navigation').getByRole('link', { name: 'Registros', exact: true }).click();
   await expect(page.getByLabel('Titulo', { exact: true })).toHaveValue(title);
   await page.getByRole('button', { name: 'Guardar borrador' }).click();
   await expect(page).toHaveURL(/\/registros\/[0-9a-f-]+$/);
   await page.reload();
+  // Recuperar tras recarga verifica persistencia, no solo estado local de React.
   await expect(page.getByLabel('Titulo', { exact: true })).toHaveValue(title);
   await expect(page.getByLabel('Area de trabajo')).toHaveValue('Pruebas de desarrollo');
   await page.getByLabel('Observaciones').fill('Actualizacion persistente');

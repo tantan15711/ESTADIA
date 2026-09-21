@@ -5,6 +5,11 @@ import { formsApi, recordsApi } from '../api/client';
 import { formComponents } from '../features/forms';
 import { useAuth } from '../auth/AuthContext';
 
+/**
+ * Editor comun: /formatos/:code/nuevo crea; /registros/:id recupera y modifica.
+ * Controla metadatos, contenido, permisos orientativos y guardado explicito.
+ * Los componentes de formato solo editan data; no hacen llamadas a la API.
+ */
 export default function RecordEditorPage() {
   const { id, code } = useParams();
   const navigate = useNavigate();
@@ -21,8 +26,10 @@ export default function RecordEditorPage() {
   const [saved, setSaved] = useState(false);
   const [conflict, setConflict] = useState(false);
   const saveLock = useRef(false);
+  // La referencia bloquea dobles envios antes del siguiente render de React.
   const { setHasUnsavedChanges } = useAuth();
   const blocker = useBlocker(() => dirty && !saveLock.current);
+  // Compartir cambios pendientes con logout y limpiar la marca al desmontar.
   useEffect(() => {
     setHasUnsavedChanges(dirty);
     return () => setHasUnsavedChanges(false);
@@ -35,6 +42,7 @@ export default function RecordEditorPage() {
   }, [blocker]);
   useEffect(() => {
     let active = true;
+    // Catalogo y registro deben coincidir; ignorar respuestas de una ruta anterior.
     setLoading(true); setError(''); setSaved(false); setConflict(false);
     Promise.all([formsApi.list(), id ? recordsApi.get(id) : Promise.resolve(null)]).then(([forms, existing]) => {
       if (!active) return;
@@ -48,11 +56,14 @@ export default function RecordEditorPage() {
   }, [id, code]);
   useEffect(() => {
     const warn = (event) => { if (dirty) { event.preventDefault(); event.returnValue = ''; } };
+    // useBlocker cubre la SPA; beforeunload solicita advertencia al cerrar/recargar.
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
   }, [dirty]);
   const change = (setter) => (value) => { setter(value); setDirty(true); setSaved(false); };
   async function save(event) {
+    // Solo un exito borra dirty. En 409 se conserva la captura y se bloquea reenviar
+    // hasta recargar conscientemente; no hay merge ni autoguardado en esta base.
     event.preventDefault();
     if (saveLock.current) return;
     saveLock.current = true; setBusy(true); setError(''); setSaved(false);

@@ -1,2 +1,3 @@
+# Autoriza el paso de instalacion de esbuild usado por Vite; no todos los paquetes.
 allowBuilds:
   esbuild: true

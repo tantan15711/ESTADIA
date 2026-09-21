@@ -1,3 +1,5 @@
+"""Regresiones del contrato de borradores, permisos y persistencia."""
+
 from django.core.management import call_command
 from django.test import TestCase
 from rest_framework.test import APIClient
@@ -6,8 +8,16 @@ from .models import AuditEvent, FormDefinition, Record
 
 
 class DraftTests(TestCase):
+    """Prueba roles y departamentos en una base aislada, no en datos locales.
+
+    force_authenticate aisla las reglas de negocio; accounts.tests cubre la
+    sesion real. El conflicto se simula enviando dos veces una version vieja,
+    no mediante peticiones simultaneas ni una prueba de carga de PostgreSQL.
+    """
+
     @classmethod
     def setUpTestData(cls):
+        """Prepara dos departamentos, perfiles y un borrador de referencia."""
         call_command('seed_catalogs', verbosity=0)
         cls.department = Department.objects.get(name='Planeacion Educativa')
         cls.other_department = Department.objects.create(name='Otra area')
@@ -20,11 +30,13 @@ class DraftTests(TestCase):
             owner=cls.owner, department=cls.department, year=2026, period=1, data={'observaciones': 'Original'})
 
     def setUp(self):
+        """Arranca cada caso como propietario; cada prueba puede cambiar de actor."""
         self.client = APIClient()
         self.client.force_authenticate(self.owner)
         self.url = f'/api/v1/records/{self.record.pk}/'
 
     def payload(self, **extra):
+        """Construye una captura valida y permite sustituir campos para casos negativos."""
         return {'form': 'informe-trimestral', 'title': 'Captura de prueba', 'year': 2026, 'period': 2,
                 'data': {'area_trabajo': 'Planeacion'}, **extra}
 

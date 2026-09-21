@@ -1,5 +1,7 @@
 # Contrato API v1
 
+Para entender la implementacion y donde editar, consultar [Documentacion del codigo](CODIGO.md).
+
 Base: `/api/v1`. JSON, sesion Django y CSRF. Todas las rutas conservan slash final. OpenAPI generado en `openapi.yaml`; Swagger en `/api/v1/docs/` requiere sesion. El cliente React centraliza cookies, CSRF y errores.
 
 ## Autenticacion

@@ -1,5 +1,9 @@
 import ObservacionesField from './ObservacionesField';
 
+/**
+ * Captura provisional de area, actividades y observaciones; sin estado ni guardado propio.
+ * @param {{data: Object, onChange: function(Object): void, disabled: boolean}} props
+ */
 export default function InformeTrimestralForm({ data, onChange, disabled }) {
   const update = (key, value) => onChange({ ...data, [key]: value });
   return <>

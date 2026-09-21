@@ -1,9 +1,17 @@
+"""Configuracion compartida; .env permite adaptar desarrollo y despliegue.
+
+DEBUG facilita SQLite local. Desactivarlo exige PostgreSQL y un secreto
+no provisional, pero no sustituye una revision completa de produccion.
+Consultar docs/CODIGO.md para variables y limites operativos.
+"""
+
 from pathlib import Path
 
 import environ
 from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+# Las variables del proceso tienen prioridad sobre las del archivo .env.
 env = environ.Env(DJANGO_DEBUG=(bool, True))
 environ.Env.read_env(BASE_DIR / '.env')
 DEBUG = env('DJANGO_DEBUG')
@@ -17,6 +25,7 @@ INSTALLED_APPS = [
     'rest_framework', 'drf_spectacular', 'accounts', 'forms_app',
 ]
 MIDDLEWARE = [
+    # Sesiones deben preceder a autenticacion; WhiteNoise sirve staticfiles recolectados.
     'django.middleware.security.SecurityMiddleware',
     'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
@@ -40,6 +49,7 @@ DATABASES = {'default': env.db('DATABASE_URL', default=f'sqlite:///{BASE_DIR / "
 if not DEBUG and DATABASES['default']['ENGINE'] != 'django.db.backends.postgresql':
     raise ImproperlyConfigured('Production requires PostgreSQL through DATABASE_URL.')
 AUTH_USER_MODEL = 'accounts.User'
+# El admin y create_dev_user aplican estos validadores al establecer contrasenas.
 AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
     {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator', 'OPTIONS': {'min_length': 12}},
@@ -53,6 +63,7 @@ STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 SESSION_COOKIE_HTTPONLY = True
+# React obtiene CSRF por JSON; ninguna de estas cookies se lee con JavaScript.
 SESSION_COOKIE_SAMESITE = 'Lax'
 CSRF_COOKIE_HTTPONLY = True
 CSRF_COOKIE_SAMESITE = 'Lax'
@@ -69,6 +80,8 @@ SECURE_HSTS_PRELOAD = False
 SECURE_CONTENT_TYPE_NOSNIFF = True
 X_FRAME_OPTIONS = 'DENY'
 DATA_UPLOAD_MAX_MEMORY_SIZE = 1024 * 1024
+# Autenticacion obligatoria salvo excepciones explicitas en las vistas.
+# El throttle de login usa la cache local predeterminada, no una cache distribuida.
 REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': ['rest_framework.authentication.SessionAuthentication'],
     'DEFAULT_PERMISSION_CLASSES': ['rest_framework.permissions.IsAuthenticated'],
@@ -81,6 +94,7 @@ REST_FRAMEWORK = {
     'DEFAULT_PARSER_CLASSES': ['rest_framework.parsers.JSONParser'],
 }
 SPECTACULAR_SETTINGS = {
+    # OpenAPI se genera desde serializers/vistas; no editar docs/openapi.yaml a mano.
     'TITLE': 'SGOE API', 'VERSION': '0.1.0',
     'DESCRIPTION': 'Base de autenticacion, catalogos y borradores. Reglas institucionales pendientes de validacion.',
     'SERVE_INCLUDE_SCHEMA': False,
