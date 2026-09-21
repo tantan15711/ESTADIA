@@ -1,12 +1,4 @@
-# SGOE Remake
-
-Base de trabajo para Django y React. El proyecto anterior se conserva en su ubicacion original; no se importan sus credenciales, firmas ni datos del navegador.
-
-## Alcance de esta base
-
-Funciona: inicio y cierre de sesion real, cuatro perfiles declarados, catalogo de tres formatos, creacion/consulta/edicion de borradores en base de datos, filtros, paginacion, control de versiones, auditoria basica y panel administrativo de Django.
-
-El frontend ya tiene paginas, estilos, cliente API y componentes por formato. Los formularios son esqueletos de captura, no los formatos institucionales completos. No hay exportacion Word/PDF, firmas, archivos, CAPTCHA, SIIUP, aprobaciones ni autoguardado automatico todavia. Guardar borrador es una operacion real y explicita. No se afirma que el remake este listo para produccion.
+# SGOE
 
 ## Carpetas
 
@@ -83,13 +75,3 @@ $env:E2E_PASSWORD = Read-Host 'Contrasena de pruebas' -MaskInput
 pnpm test:e2e
 Remove-Item Env:E2E_PASSWORD
 ```
-
-Las pruebas de navegador generan borradores identificados con E2E. Ejecutarlas exclusivamente en bases de desarrollo. Las pruebas de Django utilizan una base aislada y la eliminan al terminar.
-
-## Produccion
-
-Usar PostgreSQL, `DJANGO_DEBUG=False`, clave secreta aleatoria, hosts/origenes especificos, HTTPS, servidor WSGI/ASGI, proxy, logs y respaldos probados. `runserver` y Vite son servidores de desarrollo. Esta base no configura la infraestructura de SIIUP. El limitador de login usa cache local de Django: antes de multiples procesos o instancias se requiere cache compartida y proteccion de acceso acordada con TI.
-
-La sesion usa cookies HttpOnly y CSRF. React accede a `/api/v1` por el mismo origen, mediante el proxy Vite en desarrollo. En produccion el proxy institucional debe servir frontend y API bajo el mismo origen o se debe disenar explicitamente la politica entre origenes. No habilitar CORS global ni confiar cabeceras de proxy que puedan llegar directamente desde Internet.
-
-Referencias: [Django 5.2](https://docs.djangoproject.com/en/5.2/), [DRF y autenticacion](https://www.django-rest-framework.org/api-guide/authentication/), [Vite](https://vite.dev/guide/).
