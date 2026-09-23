@@ -1,5 +1,17 @@
 # Codigo y arquitectura de SGOE
 
+## Actualizacion PAT del 22 de septiembre de 2026
+
+Se agrego la aplicacion `backend/planning` y la captura PAT en `frontend/src/features/pat`
+y sus paginas. El detalle completo de modelos, funciones, componentes, reglas y
+contratos nuevos esta en [PAT DP-RG.01](PAT.md). El panel inicial, la descarga PDF y
+la pantalla reservada del Informe Trimestral se detallan en [Inicio y PDF](INICIO_Y_PDF.md).
+El listado PAT ahora esta en `/pat`; el catalogo anterior permanece en `/formatos`.
+
+Las secciones siguientes describen la base comun y los borradores genericos anteriores.
+El PAT nuevo es relacional y no se guarda como un Record generico. Los permisos se
+mantienen conservadores; autorizaciones, plazos y formulas globales siguen pendientes.
+
 Esta guia describe la implementacion actual, no una especificacion institucional aprobada.
 Complementa el [inicio local](../README.md), el [contrato API](API.md) y las [decisiones pendientes](DECISIONES.md).
 Los comentarios y docstrings del codigo explican las reglas cerca de su implementacion.

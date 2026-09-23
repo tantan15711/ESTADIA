@@ -1,0 +1,25 @@
+/* Un inicio operativo: dos documentos principales, actividad real y formatos secundarios. */
+.dashboard-heading { display:flex; justify-content:space-between; gap:24px; align-items:center; margin-bottom:36px; }
+.dashboard-heading h1 { font-size:30px; }
+.dashboard-heading p:not(.eyebrow) { margin:12px 0 0; color:var(--muted); }
+.dashboard-heading time { font-size:13px; color:var(--muted); }
+.dashboard-role { display:inline-block; margin-left:12px; padding-left:12px; border-left:1px solid var(--line); font-size:13px; }
+.dashboard-section-title { margin-bottom:16px; }
+.dashboard-forms { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:22px; }
+.dashboard-form { display:flex; flex-direction:column; align-items:flex-start; gap:14px; padding:26px; background:white; border:1px solid var(--line); border-top:3px solid #12664f; border-radius:6px; color:#25332d; }
+.dashboard-form:hover { text-decoration:none; border-color:#579981; background:#fcfefd; }
+.dashboard-form .eyebrow { margin:0; }
+.dashboard-form h2 { font-size:21px; margin:0; }
+.report-choice { border-top-color:#39698d; }
+.report-choice>svg { color:#39698d; }
+.pat-choice>svg { color:var(--green); }
+.dashboard-command { display:flex; align-items:center; justify-content:space-between; width:100%; margin-top:auto; padding-top:12px; font-size:14px; color:var(--green); }
+.dashboard-recent { margin-top:36px; }
+.dashboard-section-heading { display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
+.dashboard-recent-row { display:flex; align-items:center; gap:18px; padding:17px 0; border-bottom:1px solid var(--line); color:inherit; }
+.dashboard-recent-row>div { flex:1; min-width:0; overflow-wrap:anywhere; }
+.dashboard-recent-row time { color:var(--muted); font-size:12px; }
+.dashboard-other { margin-top:32px; border-top:1px solid var(--line); padding-top:22px; display:flex; flex-wrap:wrap; gap:14px 30px; }
+.dashboard-other h2 { width:100%; }
+.dashboard-other a { display:flex; align-items:center; gap:10px; font-size:14px; }
+@media(max-width:700px) { .main-nav { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); } .dashboard-heading { align-items:flex-start; flex-direction:column; gap:12px; } .dashboard-forms { grid-template-columns:1fr; gap:14px; } .dashboard-form { padding:20px; } .dashboard-heading h1 { font-size:26px; } .dashboard-recent-row { gap:10px; } .dashboard-recent-row time { display:none; } .dashboard-role { margin:8px 0 0; padding:0; border:0; display:block; } }

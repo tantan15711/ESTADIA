@@ -1,17 +1,19 @@
 import { useState } from 'react';
 import { ArrowRight, Eye, EyeOff } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
+import { useNavigate } from 'react-router-dom';
 
 /** Formulario de acceso real; AuthProvider conserva identidad y el cliente gestiona CSRF. */
 export default function LoginPage() {
   const { login, error: initialError } = useAuth();
+  const navigate = useNavigate();
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [visible, setVisible] = useState(false);
   async function submit(event) {
     event.preventDefault(); setBusy(true); setError('');
     const data = new FormData(event.currentTarget);
-    try { await login({ username: data.get('username'), password: data.get('password') }); }
+    try { await login({ username: data.get('username'), password: data.get('password') }); navigate('/', { replace: true }); }
     catch (e) { setError(e.message); } finally { setBusy(false); }
   }
   return <main className="login-page">

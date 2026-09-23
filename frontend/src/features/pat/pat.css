@@ -1,0 +1,52 @@
+/* Superficies PAT: reutilizan tokens, botones y tabla de styles.css.
+   No imitan la hoja Word; la captura y el documento final son responsabilidades distintas. */
+.pat-editor { max-width: 1100px; }
+.pat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.pat-general .pat-grid label { margin-top: 0; }
+.pat-tabs { display: flex; gap: 20px; border-bottom: 1px solid var(--line); margin: 6px 0 28px; }
+.pat-tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; background: transparent; padding: 14px 4px; }
+.pat-tabs button[aria-selected=true] { border-bottom-color: var(--green); color: var(--green); font-weight: 700; }
+.pat-section-heading, .pat-action-heading { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin-bottom: 20px; }
+.pat-section-heading h2 { margin: 0; }
+.pat-action { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 22px; margin-bottom: 20px; }
+.pat-action h3 { margin: 0; font-size: 16px; }
+.pat-action textarea { min-height: 90px; }
+.pat-action .pat-grid { margin-top: 20px; }
+.pat-alignments { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.pat-grid select { text-overflow: ellipsis; }
+.pat-month-field { padding: 18px 0 0; margin-top: 22px; }
+.pat-month-field legend { font-size: 13px; }
+.pat-months { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 6px; }
+.pat-months label { display: flex; flex-direction: column; align-items: center; gap: 7px; margin: 0; padding: 10px 3px; border: 1px solid var(--line); border-radius: 4px; font-size: 12px; }
+.pat-months label + label { margin-top: 0; }
+.pat-months .selected { border-color: #70a58e; background: #edf6f1; }
+.pat-months input { appearance: auto; width: 16px; height: 16px; margin: 0; padding: 0; accent-color: var(--green); }
+.pat-save { margin-top: 30px; padding-bottom: 12px; }
+.pat-archived { padding: 15px 0; border-top: 1px solid var(--line); }
+.pat-archived summary, .pat-history summary { cursor: pointer; font-size: 14px; overflow-wrap: anywhere; }
+.pat-archived > div { display: flex; gap: 20px; align-items: center; justify-content: space-between; padding: 14px 0; border-bottom: 1px solid var(--line); }
+.pat-archived span { overflow-wrap: anywhere; min-width: 0; }
+.pat-history { padding: 20px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin-bottom: 26px; }
+.pat-history h3 { font-size: 15px; margin-top: 0; }
+.pat-history details { margin-top: 16px; }
+.pat-history li { margin-bottom: 12px; overflow-wrap: anywhere; }
+.pat-narrative { max-width: 860px; }
+.pat-narrative > label { margin-bottom: 24px; }
+.pat-achievement { margin-bottom: 24px; }
+.pat-achievement-footer { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 6px; }
+.pat-invalid { color: #a22432; }
+.pat-filters { display: grid; grid-template-columns: minmax(150px, 1fr) 140px 44px 44px; gap: 14px; align-items: end; margin-bottom: 24px; }
+.pat-filters button { height: 44px; }
+.pat-table td:first-child { min-width: 110px; }
+@media (max-width: 700px) {
+  .pat-grid, .pat-alignments { grid-template-columns: 1fr; gap: 16px; }
+  .pat-action { padding: 16px; }
+  .pat-months { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .pat-section-heading { flex-wrap: wrap; }
+  .pat-tabs { gap: 12px; }
+  .pat-tabs button { font-size: 13px; }
+  .pat-filters { grid-template-columns: minmax(0, 1fr) 44px 44px; gap: 12px; }
+  .pat-filters label:first-child { grid-column: 1 / 4; }
+  .main-nav { flex-wrap: wrap; gap: 0 18px; }
+  .pat-evaluation .status { white-space: normal; }
+}

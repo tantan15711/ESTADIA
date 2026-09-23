@@ -1,0 +1,50 @@
+/** Adaptacion pura entre controles React y contrato PAT; sin red ni estado global. */
+
+export const MONTHS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
+
+/** Los IDs temporales son exclusivamente de React; nunca se envian como UUID de BD. */
+export function newAction() {
+  return { key: `new-${crypto.randomUUID()}`, description: '', unit: '', planned_quantity: '',
+    pide: '', cacei: '', seaes: '', months: [], is_active: true };
+}
+
+export function newPlan(user) {
+  return { year: new Date().getFullYear(), responsible_name: [user.first_name, user.last_name].filter(Boolean).join(' ') || user.username,
+    affiliation: '', responsible_position: '', supervisor_name: '', supervisor_position: '', planning_director_name: '',
+    evaluation_achievements: [], evaluation_causes: '', next_year_decisions: '', actions: [] };
+}
+
+/** Convierte null de BD en cadena vacia para que los inputs permanezcan controlados. */
+export function fromServer(plan) {
+  return { ...plan, actions: plan.actions.map((a) => ({ ...a, key: a.id,
+    planned_quantity: a.planned_quantity ?? '', pide: a.pide ?? '', cacei: a.cacei ?? '', seaes: a.seaes ?? '' })) };
+}
+
+/**
+ * Lista blanca: no reenviar owner, department, numero, estado ni campos calculados.
+ * La meta decimal viaja como texto para no introducir redondeos de punto flotante.
+ */
+export function toPayload(plan) {
+  return {
+    year: Number(plan.year), responsible_name: plan.responsible_name, affiliation: plan.affiliation,
+    responsible_position: plan.responsible_position || '', supervisor_name: plan.supervisor_name || '',
+    supervisor_position: plan.supervisor_position || '', planning_director_name: plan.planning_director_name || '',
+    evaluation_achievements: plan.evaluation_achievements,
+    evaluation_causes: plan.evaluation_causes, next_year_decisions: plan.next_year_decisions,
+    actions: plan.actions.map((a) => ({ ...(a.id ? { id: a.id } : {}),
+      description: a.description, unit: a.unit,
+      planned_quantity: a.planned_quantity === '' ? null : a.planned_quantity,
+      pide: a.pide || null, cacei: a.cacei || null, seaes: a.seaes || null,
+      months: [...a.months].sort((a, b) => a - b), is_active: a.is_active,
+    })),
+  };
+}
+
+export function wordCount(text) {
+  return text.trim() ? text.trim().split(/\s+/u).length : 0;
+}
+
+/** Un mes tiene un unico trimestre; una accion puede aparecer en varios trimestres. */
+export function inQuarter(action, quarter) {
+  return action.months.some((month) => Math.ceil(month / 3) === quarter);
+}

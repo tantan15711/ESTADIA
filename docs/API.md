@@ -1,5 +1,14 @@
 # Contrato API v1
 
+La API relacional PAT (`annual-plans`, `alignments`, `prior-year`, `quarterly-source`)
+se describe con ejemplos en [PAT DP-RG.01](PAT.md#api). Usa la misma sesion y CSRF.
+Los recursos `forms` y `records` siguientes conservan sus contratos anteriores.
+
+Exportacion: `GET /annual-plans/{id}/pdf/?version=N` devuelve PDF autenticado de
+la version guardada. Detalles HTTP y limitaciones en [Inicio y PDF](INICIO_Y_PDF.md#pdf).
+La pantalla reservada `/informe-trimestral` no realiza escrituras ni representa
+un nuevo endpoint: el modelo institucional trimestral sigue pendiente.
+
 Para entender la implementacion y donde editar, consultar [Documentacion del codigo](CODIGO.md).
 
 Base: `/api/v1`. JSON, sesion Django y CSRF. Todas las rutas conservan slash final. OpenAPI generado en `openapi.yaml`; Swagger en `/api/v1/docs/` requiere sesion. El cliente React centraliza cookies, CSRF y errores.

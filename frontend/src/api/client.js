@@ -65,6 +65,34 @@ export const authApi = {
 
 /** Catalogo no paginado de definiciones activas, incluido su JSON Schema. */
 export const formsApi = { list: () => request('/forms/') };
+
+/**
+ * PAT relacional. Cada PATCH lleva version y una lista completa de acciones;
+ * los UUID se conservan y las acciones archivadas no se borran de la BD.
+ * priorYear y quarterlySource son solo lecturas, no calculan cumplimiento.
+ */
+export const patApi = {
+  /** Descarga binaria con la misma sesion; version impide exportar datos obsoletos. */
+  download: async (id, version, year) => {
+    const response = await fetch(`${BASE}/annual-plans/${id}/pdf/?version=${version}`, { credentials: 'same-origin', headers: { Accept: 'application/pdf' } });
+    if (!response.ok) {
+      const data = await response.json().catch(() => ({ detail: 'No se pudo generar el PDF.' }));
+      throw new ApiError(response.status, data);
+    }
+    if (!response.headers.get('content-type')?.includes('application/pdf')) throw new Error('El servidor no devolvio un PDF.');
+    const url = URL.createObjectURL(await response.blob());
+    const link = document.createElement('a');
+    link.href = url; link.download = `PAT-${year}.pdf`; document.body.appendChild(link); link.click(); link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  },
+  alignments: () => request('/alignments/'),
+  list: (filters = {}) => request(`/annual-plans/?${new URLSearchParams(Object.entries(filters).filter(([, value]) => value !== ''))}`),
+  get: (id) => request(`/annual-plans/${id}/`),
+  create: (data) => request('/annual-plans/', { method: 'POST', body: data }),
+  update: (id, data) => request(`/annual-plans/${id}/`, { method: 'PATCH', body: data }),
+  priorYear: (year, plan) => request(`/annual-plans/prior-year/?${new URLSearchParams({ year, ...(plan ? { plan } : {}) })}`),
+  quarterlySource: (id, quarter) => request(`/annual-plans/${id}/quarterly-source/?quarter=${quarter}`),
+};
 /**
  * Borradores: list acepta form/year/search/page y devuelve una pagina DRF.
  * get/create/update devuelven un registro. update requiere version; data reemplaza

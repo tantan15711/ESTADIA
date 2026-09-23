@@ -22,7 +22,7 @@ ALLOWED_HOSTS = env.list('DJANGO_ALLOWED_HOSTS', default=['localhost', '127.0.0.
 INSTALLED_APPS = [
     'django.contrib.admin', 'django.contrib.auth', 'django.contrib.contenttypes',
     'django.contrib.sessions', 'django.contrib.messages', 'django.contrib.staticfiles',
-    'rest_framework', 'drf_spectacular', 'accounts', 'forms_app',
+    'rest_framework', 'drf_spectacular', 'accounts', 'forms_app', 'planning',
 ]
 MIDDLEWARE = [
     # Sesiones deben preceder a autenticacion; WhiteNoise sirve staticfiles recolectados.

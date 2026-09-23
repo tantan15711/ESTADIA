@@ -1,0 +1,36 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Plus, Search, RefreshCw, ArrowLeft, ArrowRight } from 'lucide-react';
+import { patApi } from '../api/client';
+import '../features/pat/pat.css';
+
+/** Listado operativo paginado; Django decide el ambito, nunca se filtra por rol en React. */
+export default function PatListPage() {
+  const [filters, setFilters] = useState({ year: '', search: '', page: 1 });
+  const [result, setResult] = useState({ results: [], count: 0 });
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
+  useEffect(() => {
+    let active = true;
+    setLoading(true); setError('');
+    patApi.list(filters).then((data) => { if (active) setResult(data); }).catch((e) => { if (active) setError(e.message); }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [filters, retry]);
+  function search(event) {
+    event.preventDefault(); const values = new FormData(event.currentTarget);
+    setFilters({ year: values.get('year'), search: values.get('search'), page: 1 });
+  }
+  return <>
+    <div className="page-heading"><div><p className="eyebrow">DP-RG.01 · PLANEACION EDUCATIVA</p><h1>Programas anuales de trabajo</h1></div><Link className="primary" to="/pat/nuevo"><Plus size={17} />Nuevo PAT</Link></div>
+    <form className="pat-filters" onSubmit={search}><label>Responsable<input name="search" type="search" maxLength={150} /></label><label>Ejercicio<input name="year" type="number" min="2000" max="2100" placeholder="Todos" /></label>
+      <button className="icon-button" title="Buscar PAT" aria-label="Buscar PAT"><Search size={18} /></button><button type="button" className="icon-button" title="Actualizar PAT" aria-label="Actualizar PAT" onClick={() => setRetry(retry + 1)}><RefreshCw size={18} /></button></form>
+    {error && <p className="error" role="alert">{error}</p>}
+    {loading ? <p role="status">Cargando programas...</p> : !error && <>
+      <div className="table-scroll"><table className="records-table pat-table"><thead><tr><th>Programa</th><th>Responsable / Area</th><th>Acciones</th><th>Estado</th><th>Actualizado</th></tr></thead><tbody>{result.results.map((plan) =>
+        <tr key={plan.id}><td><Link to={`/pat/${plan.id}`}>PAT {plan.year}</Link><small>Evaluacion {plan.evaluation_year}</small></td><td>{plan.responsible_name || plan.owner_name}<small>{plan.department_name}</small></td><td>{plan.actions.filter((a) => a.is_active).length}</td><td><span className="status">Borrador</span>{!plan.can_edit && <small>Solo lectura</small>}</td><td>{new Date(plan.updated_at).toLocaleDateString('es-MX')}</td></tr>)}</tbody></table></div>
+      {!result.results.length && <p className="empty">No hay programas para esta consulta.</p>}
+      <div className="pagination"><span>{result.count} programas</span><div><button className="icon-button" title="Pagina anterior" aria-label="Pagina anterior" disabled={!result.previous} onClick={() => setFilters({ ...filters, page: filters.page - 1 })}><ArrowLeft size={18} /></button><span>Pagina {filters.page}</span><button className="icon-button" title="Pagina siguiente" aria-label="Pagina siguiente" disabled={!result.next} onClick={() => setFilters({ ...filters, page: filters.page + 1 })}><ArrowRight size={18} /></button></div></div>
+    </>}
+  </>;
+}

@@ -1,10 +1,24 @@
 # Decisiones y trabajo pendiente
 
+## Alcance actualizado el 22 de septiembre de 2026
+
+El usuario entrego DP-RG.01, DP-RG.02 y guia 2026. Se implementa primero PAT y se
+prepara su relacion con informes trimestrales. No se incluye firma electronica.
+Autorizaciones se posponen: el flujo futuro confirmado es quien elabora -> jefe
+inmediato -> Planeacion, que puede marcar errores/devolver para correccion.
+Se conservan Superadmin, Director, Auxiliar y Trabajador, sin inventar otros roles.
+Formula global de cumplimiento y plazos quedan pendientes de confirmacion.
+
+La captura, alcance y decisiones tecnicas actuales estan en [PAT.md](PAT.md).
+La referencia del Word a (R/P)*100 por accion no resuelve la evaluacion anual completa.
+No se migra automaticamente el borrador de Capacitacion Anual a PAT ni se borran
+formatos anteriores. Las observaciones historicas siguientes no amplian esta entrega.
+
 ## Lo observado en el legado
 
 El proyecto proporcionado es React con Create React App. Existen componentes repetidos entre `src/components` y `src/components/forms`, rutas duplicadas y conflicto Git sin resolver en README. El formulario React revisado muestra envio exitoso mediante alert/console.log; la exportacion PDF revisada es simulada. El JavaScript de public guarda borradores en localStorage. No se encontro un backend Django en esa carpeta.
 
-El legado tiene PAT (Programa Anual de Trabajo); el anteproyecto menciona Capacitacion para el Trabajo Anual. No son equivalentes por nombre. Esta base conserva los tres codigos del levantamiento v0.2 y deja PAT fuera hasta aclarar alcance. No copiar automaticamente sus campos al modulo de capacitacion.
+El legado tiene PAT (Programa Anual de Trabajo); el anteproyecto menciona Capacitacion para el Trabajo Anual. No son equivalentes por nombre. La base inicial dejo PAT fuera hasta aclarar alcance; la entrega del 22 de septiembre lo incorpora como modulo propio. No copiar automaticamente sus campos al modulo de capacitacion.
 
 El Informe Trimestral usa cuatro trimestres en la base, acorde con su nombre y la captura historica. Debe confirmarse con el responsable antes de finalizar reglas institucionales. Las firmas quedan fuera.
 

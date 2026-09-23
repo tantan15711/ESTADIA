@@ -11,3 +11,8 @@ jsonschema==4.26.0
 # Archivos estaticos Django y servidor WSGI disponible para despliegue.
 whitenoise==6.12.0
 waitress==3.0.2
+# Exportacion PDF del PAT, independiente de Microsoft Word y del navegador.
+reportlab==4.4.9
+# Dependencias PDF fijadas para reproducir el entorno validado.
+pillow==12.1.1
+charset-normalizer==3.4.4

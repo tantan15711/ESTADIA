@@ -16,10 +16,10 @@ export default function FormsPage() {
     {error && <div className="error" role="alert">{error}<button onClick={load}>Reintentar</button></div>}
     {loading ? <p role="status">Cargando formatos...</p> : <div className="format-list">{forms.map((form, index) => {
       const Icon = ICONS[form.code] || FileText;
-      return <Link key={form.code} className="format-row" to={`/formatos/${form.code}/nuevo`}>
+      return <Link key={form.code} className="format-row" to={form.code === 'informe-trimestral' ? '/informe-trimestral' : `/formatos/${form.code}/nuevo`}>
         <span className={`format-icon tone-${index}`}><Icon size={25} /></span>
         <div><h2>{form.name}</h2><p>{form.periods_per_year === 1 ? 'Ejercicio anual' : `${form.periods_per_year} periodos por ejercicio`}</p></div>
-        <span className="format-action">Nuevo borrador <ArrowUpRight size={20} /></span>
+        <span className="format-action">{form.code === 'informe-trimestral' ? 'Abrir informe' : 'Nuevo borrador'} <ArrowUpRight size={20} /></span>
       </Link>;
     })}{!forms.length && <p className="empty">No hay formatos disponibles.</p>}</div>}
   </>;

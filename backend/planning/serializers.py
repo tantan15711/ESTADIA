@@ -1,0 +1,151 @@
+"""Contrato PAT: validacion de borradores y salida utilizable por React/Informes.
+
+Los campos de servidor se rechazan si se envian, incluso aunque DRF normalmente
+los ignoraria. La autorizacion real sigue en la vista; can_edit solo orienta UI.
+"""
+
+from rest_framework import serializers
+from forms_app.permissions import can_edit
+from .models import AlignmentReference, AnnualPlan, PlannedAction
+
+
+class StrictInputMixin:
+    """Evita aceptar silenciosamente campos inventados, calculados o protegidos."""
+
+    def to_internal_value(self, data):
+        if isinstance(data, dict):
+            writable = {name for name, field in self.fields.items() if not field.read_only}
+            invalid = set(data) - writable
+            if invalid:
+                raise serializers.ValidationError({name: 'Campo desconocido o asignado por el servidor.' for name in invalid})
+        return super().to_internal_value(data)
+
+
+class AlignmentSerializer(serializers.ModelSerializer):
+    """Incluye referencias inactivas para poder mostrar una seleccion historica."""
+
+    class Meta:
+        model = AlignmentReference
+        fields = ['id', 'framework', 'code', 'label', 'edition', 'is_active']
+
+
+class PlannedActionSerializer(StrictInputMixin, serializers.ModelSerializer):
+    """UUID opcional solo para actualizar acciones del mismo PAT; numero de servidor.
+
+    months es una lista completa si se envia, no una operacion de anadir meses.
+    No se aceptan realizado/porcentaje: dependeran del Informe Trimestral futuro.
+    """
+
+    id = serializers.UUIDField(required=False)
+    months = serializers.ListField(child=serializers.IntegerField(min_value=1, max_value=12), max_length=12, required=False)
+
+    class Meta:
+        model = PlannedAction
+        fields = ['id', 'number', 'description', 'unit', 'planned_quantity', 'pide', 'cacei', 'seaes', 'months', 'is_active']
+        read_only_fields = ['number']
+
+    def validate_months(self, value):
+        """No confundir dos selecciones del mismo mes con dos actividades."""
+        if len(value) != len(set(value)):
+            raise serializers.ValidationError('No repitas meses.')
+        return sorted(value)
+
+    def to_representation(self, instance):
+        result = super().to_representation(instance)
+        result['months'] = [item.month for item in instance.schedule.all()]
+        return result
+
+
+class AnnualPlanSerializer(StrictInputMixin, serializers.ModelSerializer):
+    """Payload agregado: omitir actions conserva; enviarlo sincroniza y archiva ausentes."""
+
+    actions = PlannedActionSerializer(many=True, required=False, max_length=200)
+    version = serializers.IntegerField(min_value=1, required=False)
+    evaluation_year = serializers.IntegerField(read_only=True)
+    document_code = serializers.SerializerMethodField()
+    owner_name = serializers.CharField(source='owner.username', read_only=True)
+    department_name = serializers.CharField(source='department.name', read_only=True)
+    can_edit = serializers.SerializerMethodField()
+    evaluation_achievements = serializers.ListField(child=serializers.CharField(max_length=2000, allow_blank=True), max_length=100, required=False)
+
+    class Meta:
+        model = AnnualPlan
+        fields = ['id', 'document_code', 'owner', 'owner_name', 'department', 'department_name',
+                  'year', 'evaluation_year', 'responsible_name', 'affiliation', 'evaluation_achievements',
+                  'responsible_position', 'supervisor_name', 'supervisor_position', 'planning_director_name',
+                  'evaluation_causes', 'next_year_decisions', 'status', 'version', 'actions',
+                  'created_at', 'updated_at', 'can_edit']
+        read_only_fields = ['id', 'owner', 'department', 'status', 'created_at', 'updated_at']
+
+    def get_document_code(self, obj) -> str:
+        return 'DP-RG.01'
+
+    def get_can_edit(self, obj) -> bool:
+        return can_edit(obj, self.context['request'].user)
+
+    def validate_evaluation_achievements(self, value):
+        """La plantilla limita cada parrafo/logro a 100 palabras, no todo el apartado."""
+        for index, paragraph in enumerate(value, 1):
+            if len(paragraph.split()) > 100:
+                raise serializers.ValidationError(f'El logro {index} excede 100 palabras.')
+        return [paragraph for paragraph in value if paragraph.strip()]
+
+    def validate(self, attrs):
+        """Comprueba version, pertenencia de UUID y correspondencia de cada marco.
+
+        Se conserva una referencia inactiva ya usada, pero no puede asignarse
+        a otra accion. Esta excepcion permite editar sin reescribir historicos.
+        """
+        if self.instance and 'version' not in attrs:
+            raise serializers.ValidationError({'version': 'Incluye la version que estas editando.'})
+        if not self.instance and 'version' in attrs:
+            raise serializers.ValidationError({'version': 'La version inicial la asigna el servidor.'})
+        existing = {a.id: a for a in self.instance.actions.all()} if self.instance else {}
+        seen = set()
+        errors = []
+        for data in attrs.get('actions', []):
+            error = {}
+            action_id = data.get('id')
+            old = existing.get(action_id)
+            if action_id and (old is None or action_id in seen):
+                error['id'] = 'Accion ajena al PAT o UUID repetido.'
+            seen.add(action_id) if action_id else None
+            for key in ['pide', 'cacei', 'seaes']:
+                ref = data.get(key)
+                if ref and (ref.framework != key.upper() or (not ref.is_active and (not old or getattr(old, f'{key}_id') != ref.pk))):
+                    error[key] = 'Elige una referencia activa del marco correspondiente.'
+            errors.append(error)
+        if any(errors):
+            raise serializers.ValidationError({'actions': errors})
+        return attrs
+
+
+class QuarterlySourceSerializer(serializers.Serializer):
+    """Contrato de precarga, NO un informe ni una escritura de avances."""
+
+    plan_id = serializers.UUIDField()
+    year = serializers.IntegerField()
+    plan_version = serializers.IntegerField()
+    quarter = serializers.IntegerField()
+    months = serializers.ListField(child=serializers.IntegerField())
+    actions = PlannedActionSerializer(many=True)
+    tracking_available = serializers.BooleanField()
+    quarterly_target = serializers.DecimalField(max_digits=12, decimal_places=2, allow_null=True)
+
+
+class PriorPlanSerializer(serializers.Serializer):
+    """Identifica cada borrador anterior por separado; no los suma como planes oficiales."""
+
+    id = serializers.UUIDField()
+    year = serializers.IntegerField()
+    responsible_name = serializers.CharField()
+    actions = PlannedActionSerializer(many=True)
+
+
+class PriorYearSerializer(serializers.Serializer):
+    """Ausencia de seguimiento es null, nunca 0% de cumplimiento inventado."""
+
+    evaluation_year = serializers.IntegerField()
+    plans = PriorPlanSerializer(many=True)
+    tracking_available = serializers.BooleanField()
+    fulfillment_percentage = serializers.FloatField(allow_null=True)

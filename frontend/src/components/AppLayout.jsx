@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { FileText, FolderOpen, LogOut } from 'lucide-react';
+import { FileText, FolderOpen, LogOut, LayoutDashboard } from 'lucide-react';
 import { useAuth } from '../auth/AuthContext';
 
 /** Encabezado, navegacion y Outlet compartidos por las paginas autenticadas. */
@@ -21,8 +21,10 @@ export default function AppLayout() {
       <div className="account"><span>{user.first_name || user.username}<small>{user.role_label}</small></span><button className="icon-button" onClick={signOut} disabled={busy} aria-label="Cerrar sesion" title="Cerrar sesion"><LogOut size={19} /></button></div>
     </header>
     <nav className="main-nav" aria-label="Navegacion principal">
-      <NavLink end to="/"><FileText size={18} />Formatos</NavLink>
-      <NavLink to="/registros"><FolderOpen size={18} />Registros</NavLink>
+      <NavLink end to="/"><LayoutDashboard size={18} />Inicio</NavLink>
+      <NavLink to="/pat"><FileText size={18} />PAT</NavLink>
+      <NavLink to="/informe-trimestral"><FileText size={18} />Informe Trimestral</NavLink>
+      <NavLink to="/registros"><FolderOpen size={18} />Mis documentos</NavLink>
       <span className="department">{user.department_name || 'Sin departamento asignado'}</span>
     </nav>
     <main>{error && <p className="error" role="alert">{error}</p>}<Outlet /></main>

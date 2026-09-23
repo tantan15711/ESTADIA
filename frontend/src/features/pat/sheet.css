@@ -1,0 +1,40 @@
+/* Documento ancho: desplazamiento contenido en la hoja, conservando orden Word. */
+.sr-only { position:absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+.pat-editor { max-width:none; }
+.sheet-scroll { max-width:100%; overflow-x:auto; border:1px solid #d3d6d4; background:#fff; margin-bottom:20px; }
+.pat-sheet { min-width:1100px; padding:30px 24px 34px; color:#171717; }
+.sheet-header { display:flex; justify-content:space-between; align-items:center; border:1px solid #b7b7b7; border-bottom:2px solid #888; margin-bottom:20px; min-height:68px; }
+.sheet-header img { width:135px; height:64px; padding:4px 12px; object-fit:contain; border-right:1px solid #b7b7b7; }
+.sheet-header>div { padding:10px; font-size:18px; text-align:right; color:#777; }
+.sheet-title { text-align:center; font-size:17px; margin-bottom:8px; }
+.sheet-general { border:0; padding:0; margin:0 0 24px; }
+.sheet-general>div { display:grid; grid-template-columns:175px minmax(200px,1fr) 180px minmax(200px,1fr); margin-bottom:14px; align-items:stretch; }
+.sheet-general label,.sheet-general span { background:#d9d9d9; padding:7px; display:flex; align-items:center; justify-content:flex-end; font-size:14px; font-weight:400; margin:0; }
+.sheet-general input,.sheet-general strong { border:1px solid #333; border-radius:0; padding:5px 8px; min-height:36px; font-size:14px; font-weight:400; overflow-wrap:anywhere; }
+.sheet-actions { table-layout:fixed; border-collapse:collapse; width:100%; font-size:12px; }
+.sheet-actions th,.sheet-actions td { border:1px solid #333; padding:3px; text-align:center; overflow-wrap:anywhere; }
+.sheet-actions th { background:#d9d9d9; font-size:11px; font-weight:400; height:30px; }
+.sheet-actions th[rowspan] { padding:8px 3px; }
+.sheet-actions thead tr:nth-child(2) { height:65px; }
+.sheet-actions .alignment-col { width:8%; }.sheet-actions .action-col { width:20%; }.sheet-actions .month-col { width:2.2%; }.sheet-actions .unit-col { width:8%; }.sheet-actions .quantity-col { width:11%; }.sheet-actions .progress-col { width:10.6%; }
+.sheet-actions input:not([type=checkbox]),.sheet-actions textarea,.sheet-actions select { border:1px solid #c3cdc8; border-radius:0; padding:4px 2px; font-size:12px; margin:0; width:100%; }
+.sheet-actions textarea { min-height:145px; }
+.sheet-actions td.scheduled { background:#69245f; }
+.sheet-actions input[type=checkbox] { width:16px; height:16px; margin:auto; accent-color:#69245f; padding:0; }
+.sheet-actions .sheet-unavailable { font-size:11px; color:#6b6b6b; padding:12px 3px; }
+.sheet-actions .sheet-archive { min-height:28px; width:28px; height:28px; margin-top:5px; float:right; }
+.sheet-notes { font-size:12px; line-height:1.3; margin:5px 0 30px; }
+.sheet-names { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:38px; text-align:center; padding-top:20px; align-items:end; }
+.sheet-names>div { display:flex; flex-direction:column; gap:6px; font-size:13px; }
+.sheet-names input { border-radius:0; text-align:center; padding:6px; font-size:13px; }
+.sheet-evaluation h2 { font-size:17px; margin:20px 0; }
+.sheet-evaluation h3 { font-size:16px; margin:16px 0 0; }
+.sheet-evaluation p { font-size:13px; margin-bottom:10px; }
+.sheet-evaluation fieldset { border:0; padding:0; margin-bottom:20px; }
+.sheet-evaluation textarea { border:1px solid #333; border-radius:0; min-height:120px; margin-top:0; }
+.sheet-evaluation>label { font-size:16px; font-weight:bold; margin:20px 0 0; }
+.sheet-achievement>div { display:flex; align-items:center; justify-content:space-between; margin:5px 0; }
+.sheet-blank-box { min-height:95px; border:1px solid #333; margin-top:10px; }
+.pat-save { align-items:center; }.pat-save>span { margin-right:auto; }
+.main-nav { flex-wrap:wrap; }
+@media(max-width:700px) { .main-nav { gap:0 16px; } .main-nav a { font-size:12px; min-height:48px; gap:5px; } .pat-save { gap:10px; } .pat-save>span { width:100%; } }

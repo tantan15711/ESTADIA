@@ -6,6 +6,11 @@ Abrir esta carpeta en VS Code. Ejecutar `pnpm install --frozen-lockfile` y `pnpm
 
 ## Donde editar
 
+El PAT nuevo es la pantalla inicial. Editar `src/pages/PatListPage.jsx`,
+`src/pages/PatEditorPage.jsx` y `src/features/pat/`; contrato y guia por archivo en
+[docs/PAT.md](../docs/PAT.md). `pnpm test:unit` prueba sus adaptadores puros.
+Los archivos de la tabla siguiente corresponden a la base y formatos anteriores.
+
 | Trabajo | Archivo |
 | --- | --- |
 | Login | `src/pages/LoginPage.jsx` |

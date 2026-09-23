@@ -77,7 +77,7 @@ export default function RecordEditorPage() {
     finally { setBusy(false); saveLock.current = false; }
   }
   if (loading) return <p role="status">Cargando borrador...</p>;
-  if (!form) return <><p className="error" role="alert">{error}</p><Link to="/">Volver a formatos</Link></>;
+  if (!form) return <><p className="error" role="alert">{error}</p><Link to="/formatos">Volver a formatos</Link></>;
   const Fields = formComponents[form.code];
   const readonly = record && !record.can_edit;
   return <>

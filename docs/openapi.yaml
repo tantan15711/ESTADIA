@@ -5,6 +5,253 @@ info:
   description: Base de autenticacion, catalogos y borradores. Reglas institucionales
     pendientes de validacion.
 paths:
+  /api/v1/alignments/:
+    get:
+      operationId: alignments_list
+      description: Consulta para selectores; altas/versionado se realizan desde el
+        admin Django.
+      tags:
+      - alignments
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Alignment'
+          description: ''
+  /api/v1/alignments/{id}/:
+    get:
+      operationId: alignments_retrieve
+      description: Consulta para selectores; altas/versionado se realizan desde el
+        admin Django.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Un Cadena UUID que identifique este alignment reference.
+        required: true
+      tags:
+      - alignments
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Alignment'
+          description: ''
+  /api/v1/annual-plans/:
+    get:
+      operationId: annual_plans_list
+      description: GET/POST/PATCH de PAT; version obligatoria para cada escritura
+        existente.
+      parameters:
+      - name: page
+        required: false
+        in: query
+        description: Un número de página dentro del conjunto de resultados paginado.
+        schema:
+          type: integer
+      - in: query
+        name: search
+        schema:
+          type: string
+      - in: query
+        name: year
+        schema:
+          type: integer
+      tags:
+      - annual-plans
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedAnnualPlanList'
+          description: ''
+    post:
+      operationId: annual_plans_create
+      description: GET/POST/PATCH de PAT; version obligatoria para cada escritura
+        existente.
+      tags:
+      - annual-plans
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnnualPlanRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnualPlan'
+          description: ''
+  /api/v1/annual-plans/{id}/:
+    get:
+      operationId: annual_plans_retrieve
+      description: GET/POST/PATCH de PAT; version obligatoria para cada escritura
+        existente.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Un Cadena UUID que identifique este annual plan.
+        required: true
+      tags:
+      - annual-plans
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnualPlan'
+          description: ''
+    patch:
+      operationId: annual_plans_partial_update
+      description: GET/POST/PATCH de PAT; version obligatoria para cada escritura
+        existente.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Un Cadena UUID que identifique este annual plan.
+        required: true
+      tags:
+      - annual-plans
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedAnnualPlanRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnualPlan'
+          description: ''
+  /api/v1/annual-plans/{id}/pdf/:
+    get:
+      operationId: annual_plans_pdf_retrieve
+      description: |-
+        La misma autorizacion del detalle protege el PDF; no hay archivos publicos.
+
+        Version obliga al cliente a descargar lo que acaba de guardar/ver. Si otro
+        usuario escribio, no entregar silenciosamente una edicion diferente.
+      parameters:
+      - in: query
+        name: format
+        schema:
+          type: string
+          enum:
+          - json
+          - pdf
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Un Cadena UUID que identifique este annual plan.
+        required: true
+      - in: query
+        name: version
+        schema:
+          type: integer
+        required: true
+      tags:
+      - annual-plans
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+          description: ''
+  /api/v1/annual-plans/{id}/quarterly-source/:
+    get:
+      operationId: annual_plans_quarterly_source_retrieve
+      description: |-
+        Recupera una vez cada accion activa con al menos un mes del trimestre.
+
+        planned_quantity sigue siendo ANUAL. No inferir una meta trimestral
+        dividiendola entre meses; esa regla y el seguimiento estan pendientes.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        description: Un Cadena UUID que identifique este annual plan.
+        required: true
+      - in: query
+        name: quarter
+        schema:
+          type: integer
+        required: true
+      tags:
+      - annual-plans
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/QuarterlySource'
+          description: ''
+  /api/v1/annual-plans/prior-year/:
+    get:
+      operationId: annual_plans_prior_year_retrieve
+      description: |-
+        Consulta el ano anterior al seleccionado, aun antes de guardar el nuevo PAT.
+
+        Para editar un PAT ajeno autorizado, plan identifica su propietario y area.
+        Nunca aceptar un owner arbitrario. Varios borradores se devuelven separados.
+      parameters:
+      - in: query
+        name: plan
+        schema:
+          type: string
+      - in: query
+        name: year
+        schema:
+          type: integer
+        required: true
+      tags:
+      - annual-plans
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PriorYear'
+          description: ''
   /api/v1/auth/csrf/:
     get:
       operationId: auth_csrf_retrieve
@@ -236,6 +483,178 @@ paths:
           description: ''
 components:
   schemas:
+    Alignment:
+      type: object
+      description: Incluye referencias inactivas para poder mostrar una seleccion
+        historica.
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        framework:
+          $ref: '#/components/schemas/FrameworkEnum'
+        code:
+          type: string
+          maxLength: 80
+        label:
+          type: string
+          maxLength: 250
+        edition:
+          type: string
+          default: Pendiente de validar
+          maxLength: 100
+        is_active:
+          type: boolean
+      required:
+      - code
+      - framework
+      - id
+      - label
+    AnnualPlan:
+      type: object
+      description: 'Payload agregado: omitir actions conserva; enviarlo sincroniza
+        y archiva ausentes.'
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        document_code:
+          type: string
+          readOnly: true
+        owner:
+          type: integer
+          readOnly: true
+        owner_name:
+          type: string
+          readOnly: true
+        department:
+          type: string
+          format: uuid
+          readOnly: true
+        department_name:
+          type: string
+          readOnly: true
+        year:
+          type: integer
+          maximum: 2100
+          minimum: 2000
+        evaluation_year:
+          type: integer
+          readOnly: true
+        responsible_name:
+          type: string
+          maxLength: 150
+        affiliation:
+          type: string
+          maxLength: 150
+        evaluation_achievements:
+          type: array
+          items:
+            type: string
+            maxLength: 2000
+          maxItems: 100
+        responsible_position:
+          type: string
+          maxLength: 150
+        supervisor_name:
+          type: string
+          maxLength: 150
+        supervisor_position:
+          type: string
+          maxLength: 150
+        planning_director_name:
+          type: string
+          maxLength: 150
+        evaluation_causes:
+          type: string
+          maxLength: 10000
+        next_year_decisions:
+          type: string
+          maxLength: 10000
+        status:
+          type: string
+          readOnly: true
+        version:
+          type: integer
+          minimum: 1
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlannedAction'
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        can_edit:
+          type: boolean
+          readOnly: true
+      required:
+      - can_edit
+      - created_at
+      - department
+      - department_name
+      - document_code
+      - evaluation_year
+      - id
+      - owner
+      - owner_name
+      - status
+      - updated_at
+      - year
+    AnnualPlanRequest:
+      type: object
+      description: 'Payload agregado: omitir actions conserva; enviarlo sincroniza
+        y archiva ausentes.'
+      properties:
+        year:
+          type: integer
+          maximum: 2100
+          minimum: 2000
+        responsible_name:
+          type: string
+          maxLength: 150
+        affiliation:
+          type: string
+          maxLength: 150
+        evaluation_achievements:
+          type: array
+          items:
+            type: string
+            maxLength: 2000
+          maxItems: 100
+        responsible_position:
+          type: string
+          maxLength: 150
+        supervisor_name:
+          type: string
+          maxLength: 150
+        supervisor_position:
+          type: string
+          maxLength: 150
+        planning_director_name:
+          type: string
+          maxLength: 150
+        evaluation_causes:
+          type: string
+          maxLength: 10000
+        next_year_decisions:
+          type: string
+          maxLength: 10000
+        version:
+          type: integer
+          minimum: 1
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlannedActionRequest'
+      required:
+      - year
     AuthResponse:
       type: object
       description: Describe para OpenAPI el usuario y token CSRF renovado tras login.
@@ -281,6 +700,16 @@ components:
       required:
       - code
       - name
+    FrameworkEnum:
+      enum:
+      - PIDE
+      - CACEI
+      - SEAES
+      type: string
+      description: |-
+        * `PIDE` - PIDE
+        * `CACEI` - CACEI
+        * `SEAES` - SEAES
     Health:
       type: object
       description: Describe la respuesta de disponibilidad del proceso HTTP.
@@ -305,6 +734,29 @@ components:
       required:
       - password
       - username
+    PaginatedAnnualPlanList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnnualPlan'
     PaginatedRecordList:
       type: object
       required:
@@ -328,6 +780,52 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/Record'
+    PatchedAnnualPlanRequest:
+      type: object
+      description: 'Payload agregado: omitir actions conserva; enviarlo sincroniza
+        y archiva ausentes.'
+      properties:
+        year:
+          type: integer
+          maximum: 2100
+          minimum: 2000
+        responsible_name:
+          type: string
+          maxLength: 150
+        affiliation:
+          type: string
+          maxLength: 150
+        evaluation_achievements:
+          type: array
+          items:
+            type: string
+            maxLength: 2000
+          maxItems: 100
+        responsible_position:
+          type: string
+          maxLength: 150
+        supervisor_name:
+          type: string
+          maxLength: 150
+        supervisor_position:
+          type: string
+          maxLength: 150
+        planning_director_name:
+          type: string
+          maxLength: 150
+        evaluation_causes:
+          type: string
+          maxLength: 10000
+        next_year_decisions:
+          type: string
+          maxLength: 10000
+        version:
+          type: integer
+          minimum: 1
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlannedActionRequest'
     PatchedRecordRequest:
       type: object
       description: |-
@@ -355,6 +853,176 @@ components:
         version:
           type: integer
           minimum: 1
+    PlannedAction:
+      type: object
+      description: |-
+        UUID opcional solo para actualizar acciones del mismo PAT; numero de servidor.
+
+        months es una lista completa si se envia, no una operacion de anadir meses.
+        No se aceptan realizado/porcentaje: dependeran del Informe Trimestral futuro.
+      properties:
+        id:
+          type: string
+          format: uuid
+        number:
+          type: integer
+          readOnly: true
+        description:
+          type: string
+          maxLength: 5000
+        unit:
+          type: string
+          maxLength: 150
+        planned_quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          nullable: true
+        pide:
+          type: string
+          format: uuid
+          nullable: true
+        cacei:
+          type: string
+          format: uuid
+          nullable: true
+        seaes:
+          type: string
+          format: uuid
+          nullable: true
+        months:
+          type: array
+          items:
+            type: integer
+            maximum: 12
+            minimum: 1
+          maxItems: 12
+        is_active:
+          type: boolean
+      required:
+      - number
+    PlannedActionRequest:
+      type: object
+      description: |-
+        UUID opcional solo para actualizar acciones del mismo PAT; numero de servidor.
+
+        months es una lista completa si se envia, no una operacion de anadir meses.
+        No se aceptan realizado/porcentaje: dependeran del Informe Trimestral futuro.
+      properties:
+        id:
+          type: string
+          format: uuid
+        description:
+          type: string
+          maxLength: 5000
+        unit:
+          type: string
+          maxLength: 150
+        planned_quantity:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          nullable: true
+        pide:
+          type: string
+          format: uuid
+          nullable: true
+        cacei:
+          type: string
+          format: uuid
+          nullable: true
+        seaes:
+          type: string
+          format: uuid
+          nullable: true
+        months:
+          type: array
+          items:
+            type: integer
+            maximum: 12
+            minimum: 1
+          maxItems: 12
+        is_active:
+          type: boolean
+    PriorPlan:
+      type: object
+      description: Identifica cada borrador anterior por separado; no los suma como
+        planes oficiales.
+      properties:
+        id:
+          type: string
+          format: uuid
+        year:
+          type: integer
+        responsible_name:
+          type: string
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlannedAction'
+      required:
+      - actions
+      - id
+      - responsible_name
+      - year
+    PriorYear:
+      type: object
+      description: Ausencia de seguimiento es null, nunca 0% de cumplimiento inventado.
+      properties:
+        evaluation_year:
+          type: integer
+        plans:
+          type: array
+          items:
+            $ref: '#/components/schemas/PriorPlan'
+        tracking_available:
+          type: boolean
+        fulfillment_percentage:
+          type: number
+          format: double
+          nullable: true
+      required:
+      - evaluation_year
+      - fulfillment_percentage
+      - plans
+      - tracking_available
+    QuarterlySource:
+      type: object
+      description: Contrato de precarga, NO un informe ni una escritura de avances.
+      properties:
+        plan_id:
+          type: string
+          format: uuid
+        year:
+          type: integer
+        plan_version:
+          type: integer
+        quarter:
+          type: integer
+        months:
+          type: array
+          items:
+            type: integer
+        actions:
+          type: array
+          items:
+            $ref: '#/components/schemas/PlannedAction'
+        tracking_available:
+          type: boolean
+        quarterly_target:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          nullable: true
+      required:
+      - actions
+      - months
+      - plan_id
+      - plan_version
+      - quarter
+      - quarterly_target
+      - tracking_available
+      - year
     Record:
       type: object
       description: |-
