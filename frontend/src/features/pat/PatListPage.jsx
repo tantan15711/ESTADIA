@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Plus, Search, RefreshCw, ArrowLeft, ArrowRight } from 'lucide-react';
-import { patApi } from '../api/client';
-import '../features/pat/pat.css';
+import { patApi } from '../../api/client';
+import './pat.css';
 
 /** Listado operativo paginado; Django decide el ambito, nunca se filtra por rol en React. */
 export default function PatListPage() {

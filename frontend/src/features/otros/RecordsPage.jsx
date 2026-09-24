@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Plus, Search, RefreshCw } from 'lucide-react';
-import { formsApi, recordsApi } from '../api/client';
+import { formsApi, recordsApi } from '../../api/client';
 
 /** Listado paginado del ambito autorizado; filtros aplicados al enviar el formulario. */
 export default function RecordsPage() {

@@ -1,13 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Plus, Save, Check, RotateCcw, RefreshCw, Download } from 'lucide-react';
-import { patApi } from '../api/client';
-import { useAuth } from '../auth/AuthContext';
-import { SheetHeader, GeneralFields, ActionTable, NameFields } from '../features/pat/PatSheet';
-import PatEvaluation from '../features/pat/PatEvaluation';
-import { newAction, newPlan, fromServer, toPayload, wordCount } from '../features/pat/model';
-import '../features/pat/pat.css';
-import '../features/pat/sheet.css';
+import { patApi } from '../../api/client';
+import { useAuth } from '../../auth/AuthContext';
+import { SheetHeader, GeneralFields, ActionTable, NameFields } from './PatSheet';
+import PatEvaluation from './PatEvaluation';
+import { newAction, newPlan, fromServer, toPayload, wordCount } from './model';
+import './pat.css';
+import './sheet.css';
 
 /**
  * Contenedor del PAT. Es dueno de metadatos, acciones, evaluacion y version.

@@ -1,5 +1,15 @@
 # Decisiones y trabajo pendiente
 
+## Alcance vigente del 24 de septiembre de 2026
+
+Consultar [ALCANCE_INSTITUCIONAL.md](ALCANCE_INSTITUCIONAL.md). Solo PAT e Informe
+Trimestral son formularios vigentes. El Superadmin controlara fechas y prorrogas;
+el bloqueo por pendientes permitira consultar, entregar el pendiente, corregir y
+solicitar prorroga. El flujo de aprobaciones ahora forma parte del objetivo.
+Estas reglas estan documentadas, pero su implementacion completa sigue pendiente.
+Las secciones anteriores en el tiempo que siguen son contexto historico y no
+amplian el alcance actual a tres formularios.
+
 ## Alcance actualizado el 22 de septiembre de 2026
 
 El usuario entrego DP-RG.01, DP-RG.02 y guia 2026. Se implementa primero PAT y se

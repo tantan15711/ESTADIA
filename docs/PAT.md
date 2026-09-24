@@ -189,8 +189,8 @@ datos YA validados y un usuario autorizado por la vista; no son una API publica.
 
 | Archivo dentro de frontend/src | Responsabilidad |
 | --- | --- |
-| `pages/PatListPage.jsx` | Pantalla inicial, filtros, listado y paginacion |
-| `pages/PatEditorPage.jsx` | Contenedor, hojas, guardado, PDF y proteccion de salida/409 |
+| `features/pat/PatListPage.jsx` | Listado de PAT, filtros y paginacion; el inicio general esta en otros/DashboardPage.jsx |
+| `features/pat/PatEditorPage.jsx` | Contenedor, hojas, guardado, PDF y proteccion de salida/409 |
 | `features/pat/PatSheet.jsx` | Datos generales, acciones, calendario y nombres en orden Word |
 | `features/pat/PatEvaluation.jsx` | Narrativa del ano anterior sin inventar indicadores |
 | `features/pat/model.js` | Adaptadores puros, lista blanca de payload, meses, conteo de palabras |

@@ -23,7 +23,9 @@ test('session, persistent draft, filtering and logout', async ({ page }, testInf
   await page.goto('/formatos/informe-trimestral/nuevo');
   await expect(page).toHaveURL(/\/informe-trimestral$/);
   await page.getByRole('link', { name: 'Volver al inicio' }).click();
-  await page.getByRole('link', { name: 'Capacitacion para el Trabajo Anual' }).click();
+  await expect(page.getByRole('link', { name: 'Capacitacion para el Trabajo Anual' })).toHaveCount(0);
+  // Regresion del editor historico, fuera del catalogo vigente.
+  await page.goto('/formatos/capacitacion-anual/nuevo');
   const title = `E2E ${testInfo.project.name} ${Date.now()}`;
   await page.getByLabel('Titulo', { exact: true }).fill(title);
   await page.getByLabel('Observaciones').fill('Borrador de prueba automatizada, sin datos institucionales.');

@@ -1,4 +1,4 @@
-/* Un inicio operativo: dos documentos principales, actividad real y formatos secundarios. */
+/* Estilos del inicio compartido; los estilos de cada formulario viven en su modulo. */
 .dashboard-heading { display:flex; justify-content:space-between; gap:24px; align-items:center; margin-bottom:36px; }
 .dashboard-heading h1 { font-size:30px; }
 .dashboard-heading p:not(.eyebrow) { margin:12px 0 0; color:var(--muted); }

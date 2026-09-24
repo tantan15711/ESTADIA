@@ -1,6 +1,7 @@
-import ObservacionesField from './ObservacionesField';
+import ObservacionesField from '../../../components/ObservacionesField';
 
 /**
+ * Compatibilidad con registros antiguos. La pantalla actual es ../QuarterlyReportPage.jsx.
  * Captura provisional de area, actividades y observaciones; sin estado ni guardado propio.
  * @param {{data: Object, onChange: function(Object): void, disabled: boolean}} props
  */

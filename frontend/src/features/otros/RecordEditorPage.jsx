@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Save, Check, RefreshCw } from 'lucide-react';
-import { formsApi, recordsApi } from '../api/client';
-import { formComponents } from '../features/forms';
-import { useAuth } from '../auth/AuthContext';
+import { formsApi, recordsApi } from '../../api/client';
+import { formComponents } from './formComponents';
+import { useAuth } from '../../auth/AuthContext';
 
 /**
  * Editor comun: /formatos/:code/nuevo crea; /registros/:id recupera y modifica.

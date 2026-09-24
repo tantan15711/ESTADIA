@@ -1,6 +1,6 @@
 import PlaneacionCuatrimestralForm from './PlaneacionCuatrimestralForm';
 import CapacitacionAnualForm from './CapacitacionAnualForm';
-import InformeTrimestralForm from './InformeTrimestralForm';
+import InformeTrimestralForm from '../informe-trimestral/legacy/InformeTrimestralForm';
 
 // Los codigos deben coincidir con FormDefinition.code. El schema no genera la UI:
 // cada formato nuevo necesita registrar aqui su componente controlado.

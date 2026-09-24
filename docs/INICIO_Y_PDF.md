@@ -8,7 +8,8 @@ implementar sus campos institucionales todavia.
 
 El inicio autenticado (`/`) es un panel de trabajo, no el listado de PAT. Presenta
 identidad y departamento, acceso a crear PAT, acceso al Informe Trimestral,
-borradores recientes y otros formatos disponibles. No muestra indicadores inventados.
+borradores recientes. Solo PAT e Informe Trimestral se ofrecen como formularios
+vigentes desde el 24 de septiembre. No muestra indicadores inventados.
 El logo institucional y el cierre de sesion siguen en la cabecera compartida.
 
 `/pat` conserva el listado, filtros y paginacion de PAT. `/registros` conserva
@@ -27,15 +28,15 @@ Los borradores genericos trimestrales anteriores permanecen accesibles desde
 
 | Archivo | Responsabilidad |
 | --- | --- |
-| `frontend/src/pages/DashboardPage.jsx` | Carga catalogo, PAT y registros con Promise.allSettled; conserva fuentes disponibles si otra falla; combina las primeras paginas y muestra cinco documentos recientes |
-| `frontend/src/pages/dashboard.css` | Panel operativo responsive con dos documentos principales y lista de trabajo reciente |
-| `frontend/src/pages/QuarterlyReportPage.jsx` | Pantalla vacia de Informe Trimestral, sin datos simulados ni escritura; punto de entrada del futuro modulo |
-| `frontend/src/pages/LoginPage.jsx` | Al completar login navega al panel; la sesion se sigue gestionando en AuthContext |
+| `frontend/src/features/otros/DashboardPage.jsx` | Carga PAT y registros con Promise.allSettled; conserva fuentes disponibles si otra falla; combina las primeras paginas y muestra cinco documentos recientes |
+| `frontend/src/features/otros/dashboard.css` | Panel operativo responsive con dos documentos principales y lista de trabajo reciente |
+| `frontend/src/features/informe-trimestral/QuarterlyReportPage.jsx` | Pantalla vacia de Informe Trimestral, sin datos simulados ni escritura; punto de entrada del futuro modulo |
+| `frontend/src/features/otros/LoginPage.jsx` | Al completar login navega al panel; la sesion se sigue gestionando en AuthContext |
 | `frontend/src/components/AppLayout.jsx` | Inicio, PAT, Informe Trimestral, Mis documentos, identidad y cierre de sesion |
 | `frontend/src/features/pat/PatSheet.jsx` | Cabecera, datos generales, tabla de 19 columnas y nombres/cargos; mismo orden de DP-RG.01 |
 | `frontend/src/features/pat/PatEvaluation.jsx` | Segunda hoja: logros, causas y decisiones, en ese orden; cada logro admite 100 palabras |
 | `frontend/src/features/pat/sheet.css` | Hoja de captura con desplazamiento horizontal local en pantallas pequenas; no reorganiza las columnas |
-| `frontend/src/pages/PatEditorPage.jsx` | Mantiene guardado atomico, versiones, avisos de salida; descarga solo cuando la version visible esta guardada |
+| `frontend/src/features/pat/PatEditorPage.jsx` | Mantiene guardado atomico, versiones, avisos de salida; descarga solo cuando la version visible esta guardada |
 | `frontend/src/api/client.js` | Descarga binaria autenticada, maneja errores JSON y libera la URL temporal del navegador |
 
 El PAT completo se presenta seguido, sin pestanas. Los datos generales se repiten

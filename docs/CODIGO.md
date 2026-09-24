@@ -206,15 +206,15 @@ Rutas relativas a `frontend/`:
 | [src/api/client.js](../frontend/src/api/client.js) | request, ApiError, authApi, formsApi y recordsApi |
 | [src/auth/AuthContext.jsx](../frontend/src/auth/AuthContext.jsx) | Identidad, carga/error, login/logout y marca de cambios pendientes |
 | [src/components/AppLayout.jsx](../frontend/src/components/AppLayout.jsx) | Navegacion, identidad, confirmacion de logout y Outlet |
-| [src/pages/LoginPage.jsx](../frontend/src/pages/LoginPage.jsx) | Credenciales, mostrar/ocultar clave, estado ocupado y errores |
-| [src/pages/FormsPage.jsx](../frontend/src/pages/FormsPage.jsx) | Consulta catalogo, carga/error/reintento y enlaces de nueva captura |
-| [src/pages/RecordsPage.jsx](../frontend/src/pages/RecordsPage.jsx) | Filtros al enviar, paginacion de 25, recarga y listado autorizado |
-| [src/pages/RecordEditorPage.jsx](../frontend/src/pages/RecordEditorPage.jsx) | Metadatos, contenido, guardado, conflictos y advertencias de salida |
-| [src/features/forms/index.js](../frontend/src/features/forms/index.js) | Mapea codigo de catalogo a componente; no genera UI desde JSON Schema |
-| [PlaneacionCuatrimestralForm.jsx](../frontend/src/features/forms/PlaneacionCuatrimestralForm.jsx) | Esqueleto de planeacion con observaciones |
-| [CapacitacionAnualForm.jsx](../frontend/src/features/forms/CapacitacionAnualForm.jsx) | Esqueleto anual con observaciones; no asumir que es PAT |
-| [InformeTrimestralForm.jsx](../frontend/src/features/forms/InformeTrimestralForm.jsx) | Area de trabajo, descripcion de actividades y observaciones |
-| [ObservacionesField.jsx](../frontend/src/features/forms/ObservacionesField.jsx) | Textarea compartido de hasta 5000 caracteres |
+| [src/features/otros/LoginPage.jsx](../frontend/src/features/otros/LoginPage.jsx) | Credenciales, mostrar/ocultar clave, estado ocupado y errores |
+| [src/features/otros/FormsPage.jsx](../frontend/src/features/otros/FormsPage.jsx) | Consulta catalogo, carga/error/reintento y enlaces de nueva captura |
+| [src/features/otros/RecordsPage.jsx](../frontend/src/features/otros/RecordsPage.jsx) | Filtros al enviar, paginacion de 25, recarga y listado autorizado |
+| [src/features/otros/RecordEditorPage.jsx](../frontend/src/features/otros/RecordEditorPage.jsx) | Metadatos, contenido, guardado, conflictos y advertencias de salida |
+| [src/features/otros/formComponents.js](../frontend/src/features/otros/formComponents.js) | Mapea codigo de catalogo a componente; no genera UI desde JSON Schema |
+| [PlaneacionCuatrimestralForm.jsx](../frontend/src/features/otros/PlaneacionCuatrimestralForm.jsx) | Esqueleto de planeacion con observaciones |
+| [CapacitacionAnualForm.jsx](../frontend/src/features/otros/CapacitacionAnualForm.jsx) | Esqueleto anual con observaciones; no asumir que es PAT |
+| [InformeTrimestralForm.jsx](../frontend/src/features/informe-trimestral/legacy/InformeTrimestralForm.jsx) | Area de trabajo, descripcion de actividades y observaciones |
+| [ObservacionesField.jsx](../frontend/src/components/ObservacionesField.jsx) | Textarea compartido de hasta 5000 caracteres |
 | [src/styles.css](../frontend/src/styles.css) | Estilos globales, controles, navegacion, catalogo, tabla, editor, login y ajustes a 700px |
 | `public/uptap-logo.png` | Imagen institucional copiada a la salida, referenciada como `/uptap-logo.png` |
 | [vite.config.js](../frontend/vite.config.js) | Plugin React, puerto estricto y proxy `/api` a Django |

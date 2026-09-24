@@ -1,5 +1,8 @@
 # Documentacion SGOE
 
+- [Alcance institucional vigente](ALCANCE_INSTITUCIONAL.md): requisitos confirmados el 24 de septiembre, control del Superadmin, plazos, bloqueos y funciones pendientes.
+- [Carpetas frontend](../frontend/README.md): separacion PAT, Informe Trimestral y resto de pantallas; archivo inicial para cada integrante.
+
 - [PostgreSQL local](POSTGRESQL.md): conexion activa, pgAdmin 4, traslado de datos, respaldos y pruebas aisladas.
 
 - [Inicio y PDF](INICIO_Y_PDF.md): panel, captura en orden Word, exportacion, administracion local y pantalla pendiente del Informe Trimestral.

@@ -1,14 +1,14 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { useAuth } from './auth/AuthContext';
 import AppLayout from './components/AppLayout';
-import LoginPage from './pages/LoginPage';
-import FormsPage from './pages/FormsPage';
-import RecordsPage from './pages/RecordsPage';
-import RecordEditorPage from './pages/RecordEditorPage';
-import PatListPage from './pages/PatListPage';
-import PatEditorPage from './pages/PatEditorPage';
-import DashboardPage from './pages/DashboardPage';
-import QuarterlyReportPage from './pages/QuarterlyReportPage';
+import LoginPage from './features/otros/LoginPage';
+import FormsPage from './features/otros/FormsPage';
+import RecordsPage from './features/otros/RecordsPage';
+import RecordEditorPage from './features/otros/RecordEditorPage';
+import PatListPage from './features/pat/PatListPage';
+import PatEditorPage from './features/pat/PatEditorPage';
+import DashboardPage from './features/otros/DashboardPage';
+import QuarterlyReportPage from './features/informe-trimestral/QuarterlyReportPage';
 
 /** Rutas de la SPA tras restaurar sesion; la autorizacion real siempre vive en Django. */
 export default function App() {

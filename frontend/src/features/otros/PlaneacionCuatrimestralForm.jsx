@@ -1,4 +1,4 @@
-import ObservacionesField from './ObservacionesField';
+import ObservacionesField from '../../components/ObservacionesField';
 
 /**
  * Esqueleto cuatrimestral: conserva otras claves al actualizar observaciones.

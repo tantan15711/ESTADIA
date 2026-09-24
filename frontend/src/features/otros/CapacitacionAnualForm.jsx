@@ -1,4 +1,4 @@
-import ObservacionesField from './ObservacionesField';
+import ObservacionesField from '../../components/ObservacionesField';
 
 /**
  * Esqueleto anual, pendiente de plantilla oficial. No equivale automaticamente a PAT.
