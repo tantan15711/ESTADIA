@@ -12,7 +12,8 @@ class UserSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ['id', 'username', 'first_name', 'last_name', 'role', 'role_label', 'department', 'department_name']
+        fields = ['id', 'username', 'first_name', 'last_name', 'role', 'role_label', 'department', 'department_name', 'is_superuser', 'planning_access',
+                  'report_submission_enabled', 'report_access_version', 'report_access_reason', 'report_access_changed_at']
 
 
 class LoginSerializer(serializers.Serializer):

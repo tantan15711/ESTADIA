@@ -16,7 +16,7 @@ class Conflict(APIException):
     """HTTP 409: el cliente intento guardar sobre una version que ya cambio."""
 
     status_code = 409
-    default_detail = 'Otra sesion modifico este borrador. Conserva tus cambios y recarga antes de guardar.'
+    default_detail = 'Otra sesión modificó este borrador. Conserva tus cambios y recarga antes de guardar.'
     default_code = 'version_conflict'
 
 
@@ -57,7 +57,7 @@ class RecordViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cre
                 try:
                     year = int(params['year'])
                 except ValueError:
-                    raise serializers.ValidationError({'year': 'Usa un ejercicio numerico.'})
+                    raise serializers.ValidationError({'year': 'Usa un ejercicio numérico.'})
                 if not 2000 <= year <= 2100:
                     raise serializers.ValidationError({'year': 'Usa un ejercicio entre 2000 y 2100.'})
                 queryset = queryset.filter(year=year)
@@ -69,6 +69,8 @@ class RecordViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cre
     def perform_create(self, serializer):
         """Asigna identidad del servidor y guarda borrador/auditoria de forma atomica."""
         user = self.request.user
+        from oversight.services import guard_new_work
+        guard_new_work(user)
         if not user.department_id:
             raise PermissionDenied('Solicita al administrador que te asigne un departamento.')
         record = serializer.save(owner=user, department=user.department,
@@ -82,6 +84,8 @@ class RecordViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cre
         El fallo revierte la transaccion; no crea auditoria ni mezcla contenido.
         La instancia se recarga para serializar la version realmente guardada.
         """
+        from oversight.services import guard_new_work
+        guard_new_work(self.request.user)
         attrs = dict(serializer.validated_data)
         expected = attrs.pop('version')
         # El WHERE incluye la version: dos solicitudes no pueden sobrescribirla en silencio.

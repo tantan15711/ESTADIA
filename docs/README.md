@@ -1,5 +1,9 @@
 # Documentacion SGOE
 
+- [Textos en español](IDIOMA.md): etiquetas del administrador, mensajes, acentos, catálogos y pruebas de idioma.
+
+- [Control de Planeacion](CONTROL_PLANEACION.md): implementacion vigente, resumen y graficas por trabajador, destacados, permisos individuales, acuses y pruebas.
+
 - [Alcance institucional vigente](ALCANCE_INSTITUCIONAL.md): requisitos confirmados el 24 de septiembre, control del Superadmin, plazos, bloqueos y funciones pendientes.
 - [Carpetas frontend](../frontend/README.md): separacion PAT, Informe Trimestral y resto de pantallas; archivo inicial para cada integrante.
 
@@ -17,6 +21,3 @@
 - [Inicio local](../README.md): instalacion, cuentas y comandos.
 - [Trabajo frontend](../frontend/README.md): archivos que puede editar el equipo de interfaz.
 
-Documentar lo que existe no significa que las reglas de negocio hayan sido aprobadas.
-El PAT permite captura y exportacion PDF. El Informe Trimestral tiene una pantalla
-vacia con navegacion funcional por solicitud del usuario; su formulario sigue pendiente.

@@ -10,12 +10,16 @@ def visible_records(queryset, user):
     Todos ven lo propio; el director tambien ve su departamento; solo el
     superusuario Django ve todo. Un registro fuera de alcance devuelve 404.
     """
-    if user.is_superuser:
+    if user.is_superuser or (user.role == 'auxiliar' and user.planning_access):
         return queryset
     scope = Q(owner=user)
     if user.role == 'director' and user.department_id:
         scope |= Q(department_id=user.department_id)
-    return queryset.filter(scope)
+    # En PAT, conservar visibilidad del jefe explicitamente asignado aunque
+    # despues cambie su departamento. No concede permiso de edicion.
+    if queryset.model._meta.label_lower == 'planning.annualplan':
+        scope |= Q(obligations__supervisor=user)
+    return queryset.filter(scope).distinct()
 
 
 def can_edit(record, user):

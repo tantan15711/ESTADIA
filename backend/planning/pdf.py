@@ -51,7 +51,7 @@ class NumberedCanvas(canvas.Canvas):
             self.__dict__.update(state)
             self.setFillColor(colors.HexColor('#666666'))
             self.setFont('Helvetica', 5.5)
-            self.drawRightString(PAGE_W - RIGHT - 65, 20, f'Pag. {self._pageNumber} de {total}')
+            self.drawRightString(PAGE_W - RIGHT - 65, 20, f'Pág. {self._pageNumber} de {total}')
             super().showPage()
         super().save()
 
@@ -160,7 +160,7 @@ def render_pat(plan):
     """Devuelve bytes PDF de un PAT ya autorizado por la vista; nunca consulta por ID."""
     buffer = BytesIO()
     doc = SimpleDocTemplate(buffer, pagesize=(PAGE_W, PAGE_H), leftMargin=LEFT, rightMargin=RIGHT,
-                            topMargin=77, bottomMargin=57, title=f'PAT {plan.year}', author='Universidad Politecnica de Tapachula')
+                            topMargin=77, bottomMargin=57, title=f'PAT {plan.year}', author='Universidad Politécnica de Tapachula')
     story = [paragraph('PROGRAMA ANUAL DE TRABAJO POR ÁREA: PIDE Y CATEGORÍAS CACEI / SEAES.',
                         ParagraphStyle('title', parent=HEADING, alignment=TA_CENTER, fontSize=11)),
              general_table(plan), Spacer(1, 16), action_table(plan),

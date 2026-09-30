@@ -1,0 +1,151 @@
+# Control de Planeacion
+
+Actualizado: 28 de septiembre de 2026. Esta guia describe codigo implementado,
+no solo requisitos. Complementa y actualiza el estado de ALCANCE_INSTITUCIONAL.md.
+
+## Acceso y preparacion
+
+El Superadmin entra al frontend con una cuenta Django que tenga is_superuser=True.
+La cuenta local existente es adminlocal; sus credenciales permanecen fuera de Git.
+Cambiar solamente role a superadmin no concede privilegios. El inicio de esa
+cuenta abre Control de Planeacion. Un auxiliar con planning_access tambien puede
+monitorear, pero no gestionar cuentas, permisos de envio ni dictamenes finales.
+
+1. Crear cuentas y asignar departamentos desde Usuarios > Administrar cuentas.
+2. Configurar los periodos en Calendario: apertura, cierre, evaluacion y plazo
+   entre realizacion de actividad y reporte. T4 permite elegir corte de diciembre.
+3. Asignar cada entrega a una persona y un jefe inmediato distinto. Estas
+   obligaciones, no la lista de archivos recibidos, forman el denominador.
+4. El trabajador prepara su entrega desde Entregas o Informe Trimestral. Para PAT
+   elige un borrador guardado; para el informe elige su PAT aceptado del ejercicio.
+
+No se crean periodos ni entregas ficticias en la base local para llenar graficas.
+Sin asignaciones, una persona aparece como Sin asignaciones, no 0% ni 100%.
+
+## Indicadores y grafica
+
+Cumplimiento abre el resumen por trabajador, con filtros de ejercicio, trimestre
+y persona/area. Cada informe asignado cuenta una vez aunque se reenvie varias veces.
+PAT no se mezcla con el conteo de informes trimestrales.
+
+| Indicador | Calculo |
+| --- | --- |
+| Asignados | Obligaciones trimestrales en el filtro |
+| Enviados | Asignados con fecha de envio registrada |
+| Sin enviar | Asignados menos enviados |
+| Aceptados | Asignados cuyo estado actual es accepted |
+| Entrega % (barra azul) | Enviados / asignados * 100 |
+| Aceptacion % (barra verde) | Aceptados / asignados * 100 |
+| En plazo % | Enviados sin marca de retraso / asignados * 100 |
+
+El denominador incluye todas las asignaciones del filtro, aunque un plazo futuro
+aun no haya vencido. Pendientes vencidos es otro conteo, calculado con plazo y
+prorrogas. Una devolucion sigue contando como enviada, pero no como aceptada.
+La marca de retraso se conserva cuando algun envio fue tardio por plazo o por
+antiguedad de la actividad; reabrir el calendario no borra esa evidencia.
+
+La grafica HTML tiene escala fija 0-100, etiquetas numericas, accesibilidad meter
+y tabla equivalente. No calcula un promedio ponderado de metas institucionales.
+El resumen se calcula sobre las obligaciones autorizadas por Django, no sobre
+cuentas o documentos ajenos. Usuarios desactivados con obligaciones conservan su
+registro historico; trabajadores activos sin obligaciones siguen apareciendo.
+
+Avance anual por actividad conserva otro indicador: realizado aceptado / meta
+anual del PAT * 100. Solo suma cantidades incrementales de informes aceptados;
+no suma unidades incompatibles. Meta cero devuelve No calculable. Este apartado
+se muestra en la vista anual, no como un porcentaje trimestral inventado.
+
+Exportar resumen y Exportar seguimiento descargan CSV de la vista correspondiente.
+Se escapan comillas y se neutralizan valores que pudieran interpretarse como
+formulas. Las fechas CSV mantienen ISO/UTC; en pantalla se usa America/Mexico_City.
+
+## Destacados para gobierno
+
+El trabajador marca actividades propuestas para gobierno dentro de su informe.
+Desde el primer envio aparecen en Gobierno, separadas del resto; los borradores
+no enviados no alimentan esta bandeja. La insignia cuenta informes distintos,
+no actividades, y la bandeja muestra sus actividades propuestas individualmente.
+
+Se filtra por ejercicio, trimestre, persona/area y dictamen: aun no aceptado,
+pendiente de dictamen, apto o no apto. Entregas tambien permite seleccionar solo
+informes ordinarios o destacados. La marca del trabajador nunca aprueba por si
+misma un reporte gubernamental.
+
+Solo el Superadmin puede emitir un dictamen sobre un informe aceptado, indicando
+motivo. Cada dictamen queda ligado a la version revisada. Una correccion guardada
+pero no reenviada no reemplaza lo recibido: la bandeja usa la ultima instantanea
+enviada hasta que llegue el reenvio.
+
+## Control individual de envios
+
+Usuarios contiene Envios habilitados por cada cuenta operativa. El checkbox
+prepara el cambio; Guardar exige motivo. No modifica is_active, contrasena, rol,
+calendario ni privilegios administrativos. No se aplica al PAT, que conserva su
+calendario; se aplica a los envios y reenvios de informes trimestrales.
+
+- Deshabilitado: Django rechaza el envio, incluso si es correccion o regularizacion.
+- Se permite seguir iniciando sesion, consultar, guardar correcciones y pedir prorroga
+  segun las reglas normales de captura. El interruptor no desactiva la cuenta.
+- Habilitado: se retira la pausa individual, pero no se reabre un periodo cerrado
+  manualmente. El cierre manual del periodo tambien bloquea reenvios.
+- Las reglas existentes permiten regularizar informes vencidos con marca tardia
+  y corregir devoluciones, siempre que no haya una pausa manual individual o global.
+
+Solo is_superuser puede cambiar este permiso. La API valida version y bloquea la
+fila de usuario; un envio y una deshabilitacion simultaneos se serializan. Cada
+cambio deja actor, fecha, motivo, valor anterior, nuevo valor y version en WorkflowEvent.
+La pantalla muestra el estado vigente, la ultima fecha de cambio y su motivo.
+
+## Remitente y fechas
+
+La tabla de entregas muestra persona y ultimo envio. El detalle tiene acuse con
+remitente, primer y ultimo envio, mas una lista de envios/reenvios con hora CDMX.
+El jefe y Planeacion consultan el mismo historial autorizado.
+
+Django fija la hora y la identidad; la entrada REST no permite falsificarlas.
+Los eventos nuevos conservan ID, usuario y nombre del remitente, fecha y plazo
+aplicable. En eventos antiguos sin submitted_at se usa su fecha de creacion;
+no se inventa una fecha anterior. Un reenvio no sobrescribe el evento inicial.
+
+## Archivos y API
+
+- backend/accounts/models.py: permiso individual, version, motivo y fecha de cambio.
+- backend/oversight/models.py: periodos, obligaciones, prorrogas, dictamenes y eventos.
+- backend/oversight/services.py: validacion de permisos y transiciones, instantaneas.
+- backend/oversight/views.py: datos autorizados del panel y comandos transaccionales.
+- backend/oversight/serializers.py: entradas estrictas, sin campos de identidad/estado.
+- frontend/src/features/seguimiento/ControlPage.jsx: filtros, bandejas y composicion.
+- ReportSummary.jsx y summary.js: grafica/tabla y conteos puros por persona.
+- PeoplePanel.jsx: controles individuales con confirmacion mediante Guardar.
+- DeliveryPanel.jsx: captura, revision, acuse y reenvios.
+- api.js: transporte por el cliente HTTP compartido, fechas y CSV.
+
+GET /api/v1/control/ agrega submissions, first_submitted_at, government_candidate,
+can_submit y submission_block_reason por obligacion. Los usuarios incluyen el
+estado del permiso de enviar informes y report_access_version.
+
+POST /api/v1/control/report-access/{user_id}/ recibe exclusivamente:
+
+```json
+{ "version": 1, "enabled": false, "reason": "Pausa solicitada por Planeacion" }
+```
+
+403: no Superadmin. 400: motivo vacio/campos ajenos/cuenta Superadmin como destino.
+409: version obsoleta. No hay reintentos automaticos de escrituras.
+Consultar docs/openapi.yaml para los demas comandos del flujo.
+
+## Verificacion y limites
+
+- 70 pruebas Django, incluyendo permisos, pausa/reanudacion, calendario deshabilitado,
+  correcciones, version obsoleta, remitente/fechas y destacados antes de aceptacion.
+- 9 pruebas unitarias frontend: adaptadores PAT y formulas/denominadores del resumen.
+- Pruebas Playwright de pantallas en escritorio y movil con datos sinteticos
+  interceptados solo en navegador; comprueban barras, filtros, CSV, fechas y checkbox.
+- Pruebas de acceso/navegacion con cuentas locales reales, sin generar documentos.
+- Las migraciones agregan campos con envio habilitado por defecto y no borran datos.
+
+No se declara listo para produccion: faltan validacion institucional del indicador
+global de actividades, politica definitiva para actividades posteriores al corte
+de diciembre, exportacion trimestral fiel al Word y pruebas de carga/concurrencia
+con multiples procesos. La captura trimestral operativa no reproduce aun todo el
+formato documental DP-RG.02. Las firmas electronicas siguen excluidas.

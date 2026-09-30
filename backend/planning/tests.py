@@ -16,8 +16,8 @@ from .models import AlignmentReference, AnnualPlan, PlannedAction, ActionMonth, 
 class PatTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.department = Department.objects.create(name='Planeacion PAT')
-        cls.other_area = Department.objects.create(name='Otra area PAT')
+        cls.department = Department.objects.create(name='Planeación PAT')
+        cls.other_area = Department.objects.create(name='Otra área PAT')
         cls.owner = User.objects.create_user('pat-owner', department=cls.department)
         cls.colleague = User.objects.create_user('pat-colleague', department=cls.department)
         cls.director = User.objects.create_user('pat-director', department=cls.department, role='director')
@@ -56,7 +56,7 @@ class PatTests(TestCase):
 
     def test_printed_names_are_persistent_but_do_not_authorize(self):
         plan = self.create(supervisor_name='Jefa de prueba', responsible_position='Analista',
-                           supervisor_position='Direccion', planning_director_name='Titular')
+                           supervisor_position='Dirección', planning_director_name='Titular')
         self.assertEqual(plan['supervisor_name'], 'Jefa de prueba')
         self.assertEqual(plan['status'], 'draft')
         self.assertFalse(self.owner.is_staff)
@@ -84,7 +84,7 @@ class PatTests(TestCase):
 
     def test_pdf_long_content_paginates_and_escapes_markup(self):
         plan = self.create(actions=[{'description': ('Actividad <b>literal</b> & seguimiento. ' * 120), 'months': [12]}],
-                           evaluation_causes='Causa ' * 1600, next_year_decisions='Decision final')
+                           evaluation_causes='Causa ' * 1600, next_year_decisions='Decisión final')
         response = self.client.get(f'/api/v1/annual-plans/{plan["id"]}/pdf/', {'version': 1})
         self.assertEqual(response.status_code, 200)
         import re
@@ -184,7 +184,7 @@ class PatTests(TestCase):
 
     def test_omitting_actions_preserves_calendar(self):
         plan = self.create()
-        r = self.update(plan, affiliation='Area de prueba')
+        r = self.update(plan, affiliation='Área de prueba')
         self.assertEqual(r.data['actions'], plan['actions'])
 
     def test_foreign_and_duplicate_action_ids_rejected(self):

@@ -66,6 +66,7 @@ class AnnualPlanSerializer(StrictInputMixin, serializers.ModelSerializer):
     owner_name = serializers.CharField(source='owner.username', read_only=True)
     department_name = serializers.CharField(source='department.name', read_only=True)
     can_edit = serializers.SerializerMethodField()
+    workflow_state = serializers.SerializerMethodField()
     evaluation_achievements = serializers.ListField(child=serializers.CharField(max_length=2000, allow_blank=True), max_length=100, required=False)
 
     class Meta:
@@ -74,14 +75,18 @@ class AnnualPlanSerializer(StrictInputMixin, serializers.ModelSerializer):
                   'year', 'evaluation_year', 'responsible_name', 'affiliation', 'evaluation_achievements',
                   'responsible_position', 'supervisor_name', 'supervisor_position', 'planning_director_name',
                   'evaluation_causes', 'next_year_decisions', 'status', 'version', 'actions',
-                  'created_at', 'updated_at', 'can_edit']
+                  'created_at', 'updated_at', 'can_edit', 'workflow_state']
         read_only_fields = ['id', 'owner', 'department', 'status', 'created_at', 'updated_at']
 
     def get_document_code(self, obj) -> str:
         return 'DP-RG.01'
 
     def get_can_edit(self, obj) -> bool:
-        return can_edit(obj, self.context['request'].user)
+        return can_edit(obj, self.context['request'].user) and not obj.obligations.filter(window__kind='pat').exclude(state__in=['draft', 'correction']).exists()
+
+    def get_workflow_state(self, obj) -> str:
+        item = obj.obligations.filter(window__kind='pat').first()
+        return item.get_state_display() if item else 'Borrador'
 
     def validate_evaluation_achievements(self, value):
         """La plantilla limita cada parrafo/logro a 100 palabras, no todo el apartado."""
@@ -97,9 +102,9 @@ class AnnualPlanSerializer(StrictInputMixin, serializers.ModelSerializer):
         a otra accion. Esta excepcion permite editar sin reescribir historicos.
         """
         if self.instance and 'version' not in attrs:
-            raise serializers.ValidationError({'version': 'Incluye la version que estas editando.'})
+            raise serializers.ValidationError({'version': 'Incluye la versión que estás editando.'})
         if not self.instance and 'version' in attrs:
-            raise serializers.ValidationError({'version': 'La version inicial la asigna el servidor.'})
+            raise serializers.ValidationError({'version': 'La versión inicial la asigna el servidor.'})
         existing = {a.id: a for a in self.instance.actions.all()} if self.instance else {}
         seen = set()
         errors = []
@@ -108,7 +113,7 @@ class AnnualPlanSerializer(StrictInputMixin, serializers.ModelSerializer):
             action_id = data.get('id')
             old = existing.get(action_id)
             if action_id and (old is None or action_id in seen):
-                error['id'] = 'Accion ajena al PAT o UUID repetido.'
+                error['id'] = 'Acción ajena al PAT o UUID repetido.'
             seen.add(action_id) if action_id else None
             for key in ['pide', 'cacei', 'seaes']:
                 ref = data.get(key)

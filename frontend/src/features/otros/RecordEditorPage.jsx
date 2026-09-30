@@ -47,7 +47,7 @@ export default function RecordEditorPage() {
     Promise.all([formsApi.list(), id ? recordsApi.get(id) : Promise.resolve(null)]).then(([forms, existing]) => {
       if (!active) return;
       const selected = forms.find((f) => f.code === (existing?.form || code));
-      if (!selected) throw new Error('El formato no esta disponible.');
+      if (!selected) throw new Error('El formato no está disponible.');
       setForm(selected); setRecord(existing); setTitle(existing?.title || '');
       setYear(existing?.year || new Date().getFullYear()); setPeriod(existing?.period || 1);
       setData(existing?.data || {}); setDirty(false);
@@ -85,13 +85,13 @@ export default function RecordEditorPage() {
     <div className="page-heading"><div><p className="eyebrow">{record ? 'REGISTRO' : 'NUEVA CAPTURA'}</p><h1>{form.name}</h1></div><span className="status">Borrador</span></div>
     <form className="record-editor" onSubmit={save}>
       <fieldset disabled={busy || readonly}><legend>Datos del registro</legend>
-        <label>Titulo<input name="title" value={title} onChange={(e) => change(setTitle)(e.target.value)} required maxLength={180} /></label>
+        <label>Título<input name="title" value={title} onChange={(e) => change(setTitle)(e.target.value)} required maxLength={180} /></label>
         <div className="field-grid"><label>Ejercicio<input name="year" type="number" min="2000" max="2100" required value={year} onChange={(e) => change(setYear)(e.target.value)} /></label><label>Periodo<select name="period" value={period} onChange={(e) => change(setPeriod)(e.target.value)}>{Array.from({ length: form.periods_per_year }, (_, i) => <option value={i + 1} key={i}>{form.periods_per_year === 1 ? 'Anual' : `${form.periods_per_year === 4 ? 'Trimestre' : 'Cuatrimestre'} ${i + 1}`}</option>)}</select></label></div>
       </fieldset>
       <fieldset disabled={busy || readonly}><legend>Contenido</legend>{Fields && <Fields data={data} onChange={change(setData)} disabled={busy || readonly} />}</fieldset>
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="editor-footer"><span role="status" className={saved ? 'saved' : 'muted'}>{saved ? <><Check size={16} />Guardado</> : dirty ? 'Cambios sin guardar' : record ? `Version ${record.version} · ${readonly ? 'Solo lectura' : 'Guardado'}` : 'Nuevo borrador'}</span>
-        {conflict && <button type="button" onClick={() => { if (window.confirm('Se descartaran los cambios de esta pantalla. ¿Recargar la version del servidor?')) window.location.reload(); }}><RefreshCw size={17} />Recargar version</button>}
+      <div className="editor-footer"><span role="status" className={saved ? 'saved' : 'muted'}>{saved ? <><Check size={16} />Guardado</> : dirty ? 'Cambios sin guardar' : record ? `Versión ${record.version} · ${readonly ? 'Solo lectura' : 'Guardado'}` : 'Nuevo borrador'}</span>
+        {conflict && <button type="button" onClick={() => { if (window.confirm('Se descartarán los cambios de esta pantalla. ¿Recargar la versión del servidor?')) window.location.reload(); }}><RefreshCw size={17} />Recargar versión</button>}
         {!readonly && <button className="primary" disabled={busy || conflict || (!dirty && !!record)}><Save size={17} />{busy ? 'Guardando...' : 'Guardar borrador'}</button>}
       </div>
     </form>

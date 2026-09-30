@@ -5,6 +5,8 @@ import secrets
 from pathlib import Path
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
 
@@ -25,7 +27,14 @@ class Command(BaseCommand):
         if path.exists() or User.objects.filter(username=options['username']).exists():
             raise CommandError('Ya existe la cuenta o el archivo local; no se cambiaron credenciales.')
         department = Department.objects.get(pk=options['department'])
-        password = secrets.token_urlsafe(24)
+        # El manager no ejecuta validadores: comprobar tambien las claves generadas.
+        while True:
+            password = secrets.token_urlsafe(24)
+            try:
+                validate_password(password, User(username=options['username']))
+            except ValidationError:
+                continue
+            break
         # El archivo exclusivo evita sobrescribir accesos; el alta revierte si falla la escritura.
         with transaction.atomic():
             User.objects.create_superuser(username=options['username'], password=password, department=department)

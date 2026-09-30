@@ -56,7 +56,7 @@ Documentacion de campos, API, codigo y pendientes: [PAT](docs/PAT.md). Indice ge
 No hay contrasenas fijas en el repositorio. Para crear un trabajador local:
 
 ```powershell
-# Elegir una contrasena de desarrollo de al menos 12 caracteres.
+# Elegir una contrasena de al menos 6 caracteres, con una letra y un numero.
 $env:SGOE_DEV_PASSWORD = Read-Host 'Contrasena temporal' -MaskInput
 .\.venv\Scripts\python.exe manage.py create_dev_user --username desarrollo
 Remove-Item Env:SGOE_DEV_PASSWORD

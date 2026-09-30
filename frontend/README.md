@@ -9,6 +9,7 @@ Django debe correr en `http://127.0.0.1:8000`. Instalacion y cuentas:
 ```text
 src/features/pat/                 PAT: listado, captura, evaluacion y estilos
 src/features/informe-trimestral/  Pantalla del Informe Trimestral y sus estilos
+src/features/seguimiento/        Panel Superadmin, graficas, entregas y permisos
 src/features/otros/               Inicio, login, catalogo y documentos anteriores
 src/components/                   Componentes compartidos, no formularios completos
 src/api/client.js                 Conexion HTTP con Django
@@ -31,11 +32,12 @@ src/styles.css                    Estilos generales
 | Inicio de sesion | `src/features/otros/LoginPage.jsx` |
 | Menu y encabezado | `src/components/AppLayout.jsx` |
 
-Cada modulo tiene su propio README. El Informe Trimestral sigue vacio por la
-solicitud anterior; su implementacion completa es trabajo pendiente. Empezar en
-`QuarterlyReportPage.jsx`, no en `legacy/InformeTrimestralForm.jsx`: este ultimo
-solo sirve a documentos antiguos. Inicio y Formatos ofrecen solamente PAT e
-Informe Trimestral; los componentes anteriores conservan compatibilidad.
+Cada modulo tiene su propio README. El Informe Trimestral ahora abre una bandeja
+operativa de captura y revision, implementada en seguimiento/DeliveryPanel.jsx.
+QuarterlyReportPage.jsx es su entrada; legacy/InformeTrimestralForm.jsx solo sirve
+a documentos antiguos. El panel Superadmin vive en seguimiento/ControlPage.jsx;
+graficas en ReportSummary.jsx y permisos individuales en PeoplePanel.jsx.
+Consultar [Control de Planeacion](../docs/CONTROL_PLANEACION.md) para reglas y limites.
 
 El PDF del PAT se genera en el backend: cambiar CSS no cambia la exportacion.
 Consultar [PAT](../docs/PAT.md) e [Inicio y PDF](../docs/INICIO_Y_PDF.md).
@@ -54,6 +56,6 @@ deben validarse en Django, nunca solamente ocultando botones.
 
 ## Verificacion
 
-`pnpm test:unit` prueba adaptadores del PAT. `pnpm build` verifica compilacion.
+`pnpm test:unit` prueba adaptadores del PAT y conteos de informes. `pnpm build` verifica compilacion.
 `pnpm test:e2e` necesita ambos servidores y E2E_USERNAME/E2E_PASSWORD. Las pruebas
 de captura crean datos: usar exclusivamente una cuenta y base de pruebas.

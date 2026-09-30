@@ -12,12 +12,14 @@ from rest_framework.routers import DefaultRouter
 from accounts.views import CsrfView, LoginView, LogoutView, MeView, HealthView
 from forms_app.views import FormDefinitionViewSet, RecordViewSet
 from planning.views import AlignmentViewSet, AnnualPlanViewSet
+from oversight.views import ControlViewSet
 
 router = DefaultRouter()
 router.register('forms', FormDefinitionViewSet, basename='form')
 router.register('records', RecordViewSet, basename='record')
 router.register('alignments', AlignmentViewSet, basename='alignment')
 router.register('annual-plans', AnnualPlanViewSet, basename='annual-plan')
+router.register('control', ControlViewSet, basename='control')
 urlpatterns = [
     path('admin/', admin.site.urls),
     path('api/v1/health/', HealthView.as_view()),

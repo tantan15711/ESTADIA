@@ -3,16 +3,23 @@
 import uuid
 from django.contrib.auth.models import AbstractUser, UserManager as DjangoUserManager
 from django.db import models
+from django.utils.translation import gettext_lazy as _
+
+from .validators import SpacedUsernameValidator
 
 
 class Department(models.Model):
     """Area que delimita la lectura departamental; su nombre es unico."""
 
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    name = models.CharField(max_length=150, unique=True)
+    id = models.UUIDField('Identificador', primary_key=True, default=uuid.uuid4, editable=False)
+    name = models.CharField('Nombre', max_length=150, unique=True)
 
     def __str__(self):
         return self.name
+
+    class Meta:
+        verbose_name = 'departamento'
+        verbose_name_plural = 'departamentos'
 
 
 class UserManager(DjangoUserManager):
@@ -31,6 +38,19 @@ class User(AbstractUser):
     Cambiar role a superadmin no concede privilegios administrativos.
     """
 
+    # Sobrescribir el campo, no solo el atributo del validador de AbstractUser:
+    # los formularios del admin obtienen sus validadores desde este campo.
+    username_validator = SpacedUsernameValidator()
+    username = models.CharField(
+        _('username'), max_length=150, unique=True,
+        help_text=(
+            'Obligatorio. Máximo 150 caracteres. Letras, números, @/./+/-/_ '
+            'y espacios entre palabras. Ejemplo: Servicios Escolares.'
+        ),
+        validators=[username_validator],
+        error_messages={'unique': 'Ya existe un usuario con ese nombre.'},
+    )
+
     class Role(models.TextChoices):
         """Valores persistidos y etiquetas visibles de los cuatro perfiles."""
 
@@ -39,6 +59,14 @@ class User(AbstractUser):
         ASSISTANT = 'auxiliar', 'Auxiliar'
         WORKER = 'trabajador', 'Trabajador'
 
-    role = models.CharField(max_length=20, choices=Role, default=Role.WORKER)
-    department = models.ForeignKey(Department, null=True, blank=True, on_delete=models.PROTECT)
+    role = models.CharField('Perfil', max_length=20, choices=Role, default=Role.WORKER)
+    department = models.ForeignKey(Department, null=True, blank=True, verbose_name='Departamento', on_delete=models.PROTECT)
+    # Solo el Superadmin concede al auxiliar acceso institucional de lectura.
+    planning_access = models.BooleanField(default=False, verbose_name='Monitoreo de Planeación')
+    # Control de envios, independiente de is_active (acceso a la cuenta).
+    # Solo la API del Superadmin lo cambia con version y bitacora.
+    report_submission_enabled = models.BooleanField('Envíos de informes habilitados', default=True)
+    report_access_version = models.PositiveIntegerField('Versión del permiso de envío', default=1)
+    report_access_reason = models.CharField('Motivo del permiso de envío', max_length=1000, blank=True)
+    report_access_changed_at = models.DateTimeField('Último cambio del permiso de envío', null=True, blank=True)
     objects = UserManager()

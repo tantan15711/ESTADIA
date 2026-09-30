@@ -26,6 +26,34 @@ No implementado: formularios institucionales completos, exportacion Word/PDF, ar
 adjuntos, firmas, CAPTCHA, aprobaciones, autoguardado, SSO o integracion con SIIUP.
 No hay eliminacion de borradores por API ni registro publico de usuarios.
 
+## Nombres de usuario
+
+El campo `User.username` admite espacios normales entre palabras, por ejemplo
+`Servicios Escolares`, ademas de los caracteres anteriores (letras Unicode,
+numeros y @/./+/-/_). `SpacedUsernameValidator` en `accounts/validators.py`
+rechaza tabulaciones, saltos de linea y nombres formados solo por espacios.
+El alta y la edicion del admin conservan el limite de 150 caracteres y la unicidad.
+Los formularios recortan espacios exteriores; no se colapsan espacios internos
+ni se cambia automaticamente el uso de mayusculas. Se inicia sesion con el nombre
+guardado completo. No se renombran usuarios existentes ni se cambian sus claves.
+Las pruebas de formularios y login estan en `accounts/test_usernames.py`.
+
+## Validacion de contrasenas
+
+`backend/config/settings.py` configura `AUTH_PASSWORD_VALIDATORS`: minimo 6
+caracteres y, mediante `backend/accounts/validators.py`, al menos una letra
+(mayuscula o minuscula) y un numero. Se permiten simbolos sin exigirlos.
+Se conservan los validadores de contrasenas comunes y similitud con el usuario.
+
+Los formularios de alta y cambio de clave del administrador usan esta politica,
+al igual que `create_dev_user` y las claves generadas por `create_local_admin`.
+`createsuperuser` tambien consulta los validadores, aunque Django permite omitir
+sus advertencias por confirmacion explicita en la terminal. Las llamadas directas
+al ORM (`create_user`, `set_password`) no validan la politica automaticamente:
+un nuevo flujo de alta debe llamar a `validate_password` antes de guardar.
+Las cuentas existentes no cambian y el login no revalida la composicion de claves.
+No requiere migraciones. Las pruebas estan en `backend/accounts/test_password_validation.py`.
+
 ## Tecnologias
 
 | Tecnologia | Uso concreto |

@@ -27,7 +27,7 @@ def parse_integer(value, name, lower, upper):
     try:
         result = int(value)
     except (ValueError, TypeError):
-        raise serializers.ValidationError({name: 'Se requiere un numero entero.'})
+        raise serializers.ValidationError({name: 'Se requiere un número entero.'})
     if not lower <= result <= upper:
         raise serializers.ValidationError({name: f'Usa un valor entre {lower} y {upper}.'})
     return result
@@ -131,7 +131,7 @@ class AnnualPlanViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
             try:
                 plan_id = serializers.UUIDField().run_validation(plan_id)
             except serializers.ValidationError:
-                raise serializers.ValidationError({'plan': 'UUID de PAT no valido.'})
+                raise serializers.ValidationError({'plan': 'UUID de PAT no válido.'})
             plan = get_object_or_404(self.get_queryset(), pk=plan_id)
             owner, department = plan.owner, plan.department
         plans = self.get_queryset().filter(owner=owner, department=department, year=year - 1)

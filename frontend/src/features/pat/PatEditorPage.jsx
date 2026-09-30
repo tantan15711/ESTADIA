@@ -68,7 +68,7 @@ export default function PatEditorPage() {
     event.preventDefault();
     if (saveLock.current || conflict) return;
     if (draft.evaluation_achievements.some((text) => wordCount(text) > 100)) {
-      setError('Cada logro debe tener un maximo de 100 palabras.'); return;
+      setError('Cada logro debe tener un máximo de 100 palabras.'); return;
     }
     saveLock.current = true; setBusy(true); setError(''); setSaved(false);
     try {
@@ -96,27 +96,28 @@ export default function PatEditorPage() {
   const evaluationYear = Number(draft.year) >= 2000 && Number(draft.year) <= 2100 ? Number(draft.year) - 1 : '';
   return <>
     <Link className="back-link" to="/pat"><ArrowLeft size={17} />PAT</Link>
-    <div className="page-heading"><div><p className="eyebrow">DP-RG.01</p><h1>Programa Anual de Trabajo</h1></div><span className="status">{readonly ? 'Solo lectura' : 'Borrador'}</span></div>
+    <div className="page-heading"><div><p className="eyebrow">DP-RG.01</p><h1>Programa Anual de Trabajo</h1></div><span className="status">{record?.workflow_state || 'Borrador'}</span></div>
+    <Link className="back-link" to="/seguimiento">Entregas y revisión institucional</Link>
     <form onSubmit={save} className="pat-editor">
-      <div className="sheet-scroll" role="region" aria-label="Hoja de planeacion del PAT" tabIndex="0"><section className="pat-sheet">
-        <SheetHeader /><h2 className="sheet-title">PROGRAMA ANUAL DE TRABAJO POR AREA: PIDE Y CATEGORIAS CACEI / SEAES.</h2>
+      <div className="sheet-scroll" role="region" aria-label="Hoja de planeación del PAT" tabIndex="0"><section className="pat-sheet">
+        <SheetHeader /><h2 className="sheet-title">PROGRAMA ANUAL DE TRABAJO POR ÁREA: PIDE Y CATEGORÍAS CACEI / SEAES.</h2>
         <GeneralFields draft={draft} department={record?.department_name || user.department_name || 'Sin departamento asignado'} onChange={change} disabled={disabled} />
         <ActionTable actions={active} references={references} disabled={disabled} onChange={changeAction} onArchive={(action) => changeAction(action.key, { ...action, is_active: false })} />
         <p className="sheet-notes">N/E: No especificado en el PIDE / CACEI / SEAES<br />N/A: No aplica.</p>
         <NameFields draft={draft} onChange={change} disabled={disabled} />
       </section></div>
-      <div className="pat-section-heading">{!readonly && <button type="button" disabled={busy || draft.actions.length >= 200} onClick={() => change('actions', [...draft.actions, newAction()])}><Plus size={17} />Agregar accion</button>}</div>
+      <div className="pat-section-heading">{!readonly && <button type="button" disabled={busy || draft.actions.length >= 200} onClick={() => change('actions', [...draft.actions, newAction()])}><Plus size={17} />Agregar acción</button>}</div>
         {!!archived.length && <details className="pat-archived"><summary>Acciones archivadas ({archived.length})</summary>{archived.map((action) =>
-          <div key={action.key}><span>{action.number ? `Accion ${action.number}` : 'Accion nueva'}: {action.description || 'Sin descripcion'}</span>{!readonly && <button type="button" className="icon-button" title="Restaurar accion" aria-label="Restaurar accion" disabled={busy} onClick={() => changeAction(action.key, { ...action, is_active: true })}><RotateCcw size={17} /></button>}</div>)}</details>}
-      <div className="sheet-scroll" role="region" aria-label={`Hoja de evaluacion ${evaluationYear}`} tabIndex="0"><section className="pat-sheet">
+          <div key={action.key}><span>{action.number ? `Acción ${action.number}` : 'Acción nueva'}: {action.description || 'Sin descripción'}</span>{!readonly && <button type="button" className="icon-button" title="Restaurar acción" aria-label="Restaurar acción" disabled={busy} onClick={() => changeAction(action.key, { ...action, is_active: true })}><RotateCcw size={17} /></button>}</div>)}</details>}
+      <div className="sheet-scroll" role="region" aria-label={`Hoja de evaluación ${evaluationYear}`} tabIndex="0"><section className="pat-sheet">
         <SheetHeader /><GeneralFields draft={draft} department={record?.department_name || user.department_name || 'Sin departamento asignado'} repeated />
         <PatEvaluation draft={draft} onChange={change} disabled={disabled} />
       </section></div>
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="editor-footer pat-save"><span role="status" className={saved ? 'saved' : 'muted'}>{saved ? <><Check size={16} />Guardado</> : dirty ? 'Cambios sin guardar' : record ? `Version ${record.version}` : 'Nuevo borrador'}</span>
-        {conflict && <button type="button" onClick={() => { if (window.confirm('Se descartaran los cambios de esta pantalla. ¿Recargar el PAT del servidor?')) setRetry(retry + 1); }}><RefreshCw size={17} />Recargar version</button>}
+      <div className="editor-footer pat-save"><span role="status" className={saved ? 'saved' : 'muted'}>{saved ? <><Check size={16} />Guardado</> : dirty ? 'Cambios sin guardar' : record ? `Versión ${record.version}` : 'Nuevo borrador'}</span>
+        {conflict && <button type="button" onClick={() => { if (window.confirm('Se descartarán los cambios de esta pantalla. ¿Recargar el PAT del servidor?')) setRetry(retry + 1); }}><RefreshCw size={17} />Recargar versión</button>}
         {!readonly && <button className="primary" disabled={busy || conflict || (!dirty && !!record)}><Save size={17} />{busy ? 'Guardando...' : 'Guardar PAT'}</button>}
-        <button type="button" onClick={download} disabled={!record || dirty || busy || exporting || conflict} title={!record || dirty ? 'Guarda el PAT antes de descargar' : 'Descargar version guardada'}><Download size={17} />{exporting ? 'Generando PDF...' : 'Descargar PDF'}</button>
+        <button type="button" onClick={download} disabled={!record || dirty || busy || exporting || conflict} title={!record || dirty ? 'Guarda el PAT antes de descargar' : 'Descargar versión guardada'}><Download size={17} />{exporting ? 'Generando PDF...' : 'Descargar PDF'}</button>
       </div>
     </form>
   </>;
