@@ -92,6 +92,8 @@ export const patApi = {
   get: (id) => request(`/annual-plans/${id}/`),
   create: (data) => request('/annual-plans/', { method: 'POST', body: data }),
   update: (id, data) => request(`/annual-plans/${id}/`, { method: 'PATCH', body: data }),
+  // Django vincula la obligación asignada y envía la versión exacta de forma atómica.
+  submit: (id, version) => request(`/annual-plans/${id}/submit/`, { method: 'POST', body: { version } }),
   priorYear: (year, plan) => request(`/annual-plans/prior-year/?${new URLSearchParams({ year, ...(plan ? { plan } : {}) })}`),
   quarterlySource: (id, quarter) => request(`/annual-plans/${id}/quarterly-source/?quarter=${quarter}`),
 };

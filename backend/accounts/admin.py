@@ -3,6 +3,7 @@
 from django.contrib import admin
 from django.contrib.auth.admin import GroupAdmin, UserAdmin
 from django.contrib.auth.models import Group
+from django.db.models import Q
 from .models import Department, User
 from .forms import SgoePasswordChangeForm, SgoeUserCreationForm
 
@@ -38,11 +39,24 @@ class SpanishPermissionsMixin:
 class SgoeUserAdmin(SpanishPermissionsMixin, UserAdmin):
     """Anade rol y departamento sin reemplazar la gestion de claves de Django."""
 
-    fieldsets = UserAdmin.fieldsets + (('SGOE', {'fields': ('role', 'department', 'planning_access')}),)
+    fieldsets = UserAdmin.fieldsets + (('SGOE', {'fields': ('role', 'department', 'immediate_supervisor', 'planning_access')}),)
     add_form = SgoeUserCreationForm
     change_password_form = SgoePasswordChangeForm
-    add_fieldsets = UserAdmin.add_fieldsets + (('SGOE', {'fields': ('role', 'department', 'planning_access')}),)
-    list_display = ('username', 'role', 'department', 'is_active')
+    add_fieldsets = UserAdmin.add_fieldsets + (('SGOE', {'fields': ('role', 'department', 'immediate_supervisor', 'planning_access')}),)
+    list_display = ('username', 'role', 'department', 'immediate_supervisor', 'is_active')
+    list_select_related = ('department', 'immediate_supervisor')
+
+    def formfield_for_foreignkey(self, db_field, request, **kwargs):
+        """Ofrece jefes activos; User.clean comprueba área y evita autoasignaciones.
+
+        La escritura usa los permisos exclusivos de este admin y queda registrada
+        por Django en su historial de cambios, con el superusuario responsable.
+        """
+        if db_field.name == 'immediate_supervisor':
+            kwargs['queryset'] = User.objects.filter(is_active=True).filter(
+                Q(role=User.Role.DIRECTOR) | Q(is_superuser=True)
+            ).order_by('username')
+        return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
     # Incluso staff con permisos delegados debe acudir al titular para cambiar cuentas.
     def has_view_permission(self, request, obj=None):

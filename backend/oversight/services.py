@@ -9,6 +9,7 @@ from datetime import date
 from decimal import Decimal
 from django.core.serializers.json import DjangoJSONEncoder
 from django.contrib.auth import get_user_model
+from django.db import transaction
 from django.db.models import Q, Max
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
@@ -129,6 +130,40 @@ def validate_report(item, plan, entries):
     if not entries:
         raise ValidationError('Agrega al menos una actividad al informe.')
     return json.loads(json.dumps(entries, cls=DjangoJSONEncoder))
+
+
+@transaction.atomic
+def submit_saved_plan(plan, user, version):
+    """Vincula y envía un PAT guardado desde su editor, en una sola transacción.
+
+    Planeación debe haber asignado la entrega y su jefe. No creamos obligaciones
+    ni sustituimos otro PAT vinculado. El orden periodo -> obligación -> PAT
+    coincide con el panel institucional; la versión impide enviar una edición
+    distinta de la que está viendo el trabajador. transition conserva todas las
+    reglas de fechas, correcciones, pendientes y auditoría del flujo existente.
+    """
+    from planning.models import AnnualPlan
+    from .models import ReportingWindow
+
+    if plan.owner_id != user.pk:
+        raise PermissionDenied('Solo quien elabora puede enviar su PAT.')
+    assigned = Obligation.objects.filter(owner=user, window__kind='pat', window__year=plan.year).first()
+    if assigned is None:
+        raise ValidationError('Planeación debe asignarte una entrega de PAT y un jefe inmediato para este ejercicio antes de enviarlo.')
+    window = ReportingWindow.objects.select_for_update().get(pk=assigned.window_id)
+    item = Obligation.objects.select_for_update().get(pk=assigned.pk)
+    item.window = window
+    current = AnnualPlan.objects.select_for_update().get(pk=plan.pk)
+    guard_version(current, version)
+    if current.owner_id != user.pk or current.year != window.year or current.department_id != item.department_id:
+        raise ValidationError('El PAT debe corresponder al responsable, ejercicio y departamento de la entrega asignada.')
+    if item.plan_id and item.plan_id != current.pk:
+        raise ValidationError('Esta entrega ya tiene otro PAT vinculado. Revísalo en Entregas antes de enviar.')
+    if not item.supervisor.is_active or item.supervisor_id == user.pk:
+        raise ValidationError('Solicita a Planeación un jefe inmediato activo y distinto de quien elabora.')
+    item.plan = current
+    transition(item, user, 'submit', '')
+    return current
 
 
 def transition(item, user, action, note):

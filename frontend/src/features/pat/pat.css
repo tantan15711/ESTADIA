@@ -39,6 +39,7 @@
 .pat-filters button { height: 44px; }
 .pat-table td:first-child { min-width: 110px; }
 @media (max-width: 700px) {
+  .pat-save > button { flex: 1 1 100%; }
   .pat-grid, .pat-alignments { grid-template-columns: 1fr; gap: 16px; }
   .pat-action { padding: 16px; }
   .pat-months { grid-template-columns: repeat(6, minmax(0, 1fr)); }

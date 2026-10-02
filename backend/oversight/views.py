@@ -5,6 +5,7 @@ eliminar entregas ni historial. Los filtros nunca amplian el alcance del usuario
 """
 from decimal import Decimal
 from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError as ModelValidationError
 from django.db import transaction
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -92,7 +93,8 @@ class ControlViewSet(viewsets.ViewSet):
         obligations = list(visible_obligations(user))
         ids = [o.id for o in obligations]
         windows = ReportingWindow.objects.all() if monitoring(user) else ReportingWindow.objects.filter(obligations__id__in=ids).distinct()
-        people = get_user_model().objects.filter(is_active=True).select_related('department') if monitoring(user) else get_user_model().objects.filter(pk=user.pk)
+        people = get_user_model().objects.filter(is_active=True) if monitoring(user) else get_user_model().objects.filter(pk=user.pk)
+        people = people.select_related('department', 'immediate_supervisor')
         plans = AnnualPlan.objects.filter(owner=user).prefetch_related('actions__schedule')
         accepted_plan_ids = set(Obligation.objects.filter(owner=user, window__kind='pat', state='accepted').values_list('plan_id', flat=True))
         plan_choices = [{'id': p.id, 'year': p.year, 'version': p.version, 'name': p.responsible_name,
@@ -195,10 +197,15 @@ class ControlViewSet(viewsets.ViewSet):
         require_admin(request.user)
         values = parsed(AssignmentInput, request.data)
         window = get_object_or_404(ReportingWindow.objects.select_for_update(), pk=values['window'])
-        owner = get_object_or_404(get_user_model(), pk=values['owner'], is_active=True)
-        boss = get_object_or_404(get_user_model(), pk=values['supervisor'], is_active=True)
-        if not owner.department_id or boss.pk == owner.pk or not (boss.is_superuser or (boss.role == 'director' and boss.department_id == owner.department_id)):
-            raise ValidationError('Asigna un jefe distinto, Director de la misma área o Superadmin; el trabajador necesita departamento.')
+        owner = get_object_or_404(get_user_model().objects.select_related('immediate_supervisor', 'department'), pk=values['owner'], is_active=True)
+        if not owner.immediate_supervisor_id:
+            raise ValidationError('Configura el jefe inmediato predeterminado en Administración → Usuarios antes de asignar la entrega.')
+        try:
+            owner.validate_immediate_supervisor()
+        except ModelValidationError as error:
+            raise ValidationError(error.message_dict) from error
+        # Copia el jefe vigente; cambios futuros de la cuenta no reasignan el historial.
+        boss = owner.immediate_supervisor
         item, created = Obligation.objects.get_or_create(window=window, owner=owner, defaults={'department': owner.department, 'supervisor': boss})
         if not created:
             raise ValidationError('La persona ya tiene una obligación en ese periodo.')

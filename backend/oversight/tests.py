@@ -149,7 +149,9 @@ class ControlTests(TestCase):
     def test_assign_requires_different_appropriate_boss(self):
         response = self.post('assign', {'window': self.window.id, 'owner': self.other.id, 'supervisor': self.other.id}, self.admin)
         self.assertEqual(response.status_code, 400)
-        response = self.post('assign', {'window': self.window.id, 'owner': self.other.id, 'supervisor': self.boss.id}, self.admin)
+        self.other.immediate_supervisor = self.boss
+        self.other.save()
+        response = self.post('assign', {'window': self.window.id, 'owner': self.other.id}, self.admin)
         self.assertEqual(response.status_code, 201)
         self.assertEqual(len(self.client.get('/api/v1/control/').data['obligations']), 2)
 

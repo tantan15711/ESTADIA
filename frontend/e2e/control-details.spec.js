@@ -96,3 +96,29 @@ test('interruptor individual guarda motivo y versión, luego permite rehabilitar
   expect(requests).toEqual([{ version: 1, enabled: false, reason: 'Pausa de prueba' }, { version: 2, enabled: true, reason: 'Rehabilitacion de prueba' }]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
 });
+
+test('la entrega usa el jefe de la cuenta sin volver a seleccionarlo', async ({ page }, testInfo) => {
+  const data = await mock(page);
+  Object.assign(data.people[1], { department: 'area-fixture', immediate_supervisor: 20, immediate_supervisor_name: 'Director de prueba' });
+  Object.assign(data.people[2], { department: 'area-fixture', immediate_supervisor: null });
+  await page.reload();
+  await page.getByRole('tab', { name: 'Calendario', exact: true }).click();
+  const assignment = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Asignar entrega' }) });
+  await assignment.getByRole('combobox', { name: 'Periodo', exact: true }).selectOption('1');
+  await assignment.getByRole('combobox', { name: 'Responsable', exact: true }).selectOption('2');
+  await expect(assignment.getByRole('button', { name: 'Asignar', exact: true })).toBeDisabled();
+  await assignment.getByRole('combobox', { name: 'Responsable', exact: true }).selectOption('1');
+  const boss = assignment.getByLabel('Jefe inmediato predeterminado');
+  await expect(boss).toHaveValue('Director de prueba');
+  await expect(boss).toHaveAttribute('readonly', '');
+  let payload;
+  await page.route('**/api/v1/control/assign/', async (route) => {
+    payload = route.request().postDataJSON();
+    await route.fulfill({ status: 201, json: { id: 99 } });
+  });
+  await assignment.getByRole('button', { name: 'Asignar', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Cambios guardados.');
+  expect(payload).toEqual({ window: 1, owner: 1 });
+  await page.screenshot({ path: testInfo.outputPath('jefe-predeterminado.png'), fullPage: true });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+});

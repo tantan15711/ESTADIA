@@ -7,7 +7,8 @@ const empty = () => ({ kind: 'pat', year: new Date().getFullYear(), quarter: 0, 
 /** Calendario y obligaciones son decisiones explicitas del Superadmin. */
 export default function CalendarPanel({ data, run, busy }) {
   const [draft, setDraft] = useState(empty);
-  const [assignment, setAssignment] = useState({ window: '', owner: '', supervisor: '' });
+  const [assignment, setAssignment] = useState({ window: '', owner: '' });
+  const assignedPerson = data.people.find((p) => p.id === assignment.owner);
   const set = (key, value) => setDraft((d) => ({ ...d, [key]: value }));
   async function save(e) {
     e.preventDefault();
@@ -35,7 +36,7 @@ export default function CalendarPanel({ data, run, busy }) {
     <form className="control-section" onSubmit={(e) => { e.preventDefault(); run(() => controlApi.assign(assignment)); }}><h2><UserPlus size={19} />Asignar entrega</h2><fieldset className="control-grid" disabled={busy}>
       <label>Periodo<select required value={assignment.window} onChange={(e) => setAssignment({ ...assignment, window: Number(e.target.value) })}><option value="">Seleccionar</option>{data.windows.map((w) => <option key={w.id} value={w.id}>{w.label}</option>)}</select></label>
       <label>Responsable<select required value={assignment.owner} onChange={(e) => setAssignment({ ...assignment, owner: Number(e.target.value) })}><option value="">Seleccionar</option>{data.people.filter((p) => p.department).map((p) => <option key={p.id} value={p.id}>{p.username} / {p.department_name}</option>)}</select></label>
-      <label>Jefe inmediato<select required value={assignment.supervisor} onChange={(e) => setAssignment({ ...assignment, supervisor: Number(e.target.value) })}><option value="">Seleccionar</option>{data.people.filter((p) => (p.is_superuser || p.role === 'director') && p.id !== assignment.owner).map((p) => <option key={p.id} value={p.id}>{p.username}</option>)}</select></label>
-    </fieldset><button className="primary" disabled={busy}><UserPlus size={17} />Asignar</button></form>
+      <label>Jefe inmediato predeterminado<input readOnly value={assignedPerson ? assignedPerson.immediate_supervisor_name || 'Sin jefe asignado' : ''} /></label>
+    </fieldset><button className="primary" disabled={busy || !assignedPerson?.immediate_supervisor}><UserPlus size={17} />Asignar</button></form>
   </>;
 }

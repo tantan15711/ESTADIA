@@ -1,7 +1,7 @@
 """API PAT y precargas futuras, protegidas por el mismo ambito que los borradores.
 
-No hay endpoints de enviar, aprobar o firmar. PDF exporta el borrador guardado.
-La jerarquia elabora -> jefe inmediato -> Planeacion se implementara despues.
+El editor puede enviar el PAT guardado; la revisión reutiliza oversight.
+PDF exporta la versión guardada. No hay firma electrónica.
 """
 
 from django.shortcuts import get_object_or_404
@@ -15,7 +15,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from forms_app.permissions import RecordPermission, visible_records
 from .models import AlignmentReference, AnnualPlan, PlannedAction
-from .serializers import AlignmentSerializer, AnnualPlanSerializer, QuarterlySourceSerializer, PriorYearSerializer
+from .serializers import AlignmentSerializer, AnnualPlanSerializer, QuarterlySourceSerializer, PriorYearSerializer, SubmitPlanSerializer
 from .services import create_plan, update_plan
 from .pdf import render_pat
 from .renderers import PDFRenderer
@@ -74,6 +74,17 @@ class AnnualPlanViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
 
     def perform_update(self, serializer):
         serializer.instance = update_plan(serializer.instance, serializer.validated_data, self.request.user)
+
+    @extend_schema(request=SubmitPlanSerializer, responses=AnnualPlanSerializer)
+    @action(detail=True, methods=['post'])
+    def submit(self, request, pk=None):
+        """Envía la versión visible al jefe asignado, sin guardar cambios implícitos."""
+        from oversight.services import submit_saved_plan
+        plan = self.get_object()
+        data = SubmitPlanSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        updated = submit_saved_plan(plan, request.user, data.validated_data['version'])
+        return Response(self.get_serializer(updated).data)
 
     @extend_schema(responses={(200, 'application/pdf'): bytes}, parameters=[OpenApiParameter('version', int, required=True)])
     @action(detail=True, methods=['get'], url_path='pdf', renderer_classes=[JSONRenderer, PDFRenderer])

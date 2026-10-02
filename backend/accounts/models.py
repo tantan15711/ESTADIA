@@ -2,6 +2,7 @@
 
 import uuid
 from django.contrib.auth.models import AbstractUser, UserManager as DjangoUserManager
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.utils.translation import gettext_lazy as _
 
@@ -61,6 +62,11 @@ class User(AbstractUser):
 
     role = models.CharField('Perfil', max_length=20, choices=Role, default=Role.WORKER)
     department = models.ForeignKey(Department, null=True, blank=True, verbose_name='Departamento', on_delete=models.PROTECT)
+    immediate_supervisor = models.ForeignKey(
+        'self', null=True, blank=True, on_delete=models.PROTECT,
+        related_name='assigned_workers', verbose_name='Jefe inmediato predeterminado',
+        help_text='Se utiliza en nuevas entregas de PAT e informes. No modifica entregas existentes.',
+    )
     # Solo el Superadmin concede al auxiliar acceso institucional de lectura.
     planning_access = models.BooleanField(default=False, verbose_name='Monitoreo de Planeación')
     # Control de envios, independiente de is_active (acceso a la cuenta).
@@ -70,3 +76,25 @@ class User(AbstractUser):
     report_access_reason = models.CharField('Motivo del permiso de envío', max_length=1000, blank=True)
     report_access_changed_at = models.DateTimeField('Último cambio del permiso de envío', null=True, blank=True)
     objects = UserManager()
+
+    def validate_immediate_supervisor(self):
+        """Valida la relación persistente tanto en el admin como al crear entregas.
+
+        Se vuelve a comprobar al asignar: el jefe puede haber cambiado de perfil,
+        departamento o estado desde que el superadministrador lo seleccionó.
+        No exige jefe a cuentas recién creadas ni reescribe revisores históricos.
+        """
+        if not self.immediate_supervisor_id:
+            return
+        boss = self.immediate_supervisor
+        if not self.department_id or boss.pk == self.pk or not boss.is_active or not (
+            boss.is_superuser or (boss.role == self.Role.DIRECTOR and boss.department_id == self.department_id)
+        ):
+            raise ValidationError({'immediate_supervisor': (
+                'Selecciona otra cuenta activa: un director del mismo departamento '
+                'o un superadministrador. El trabajador debe tener departamento.'
+            )})
+
+    def clean(self):
+        super().clean()
+        self.validate_immediate_supervisor()

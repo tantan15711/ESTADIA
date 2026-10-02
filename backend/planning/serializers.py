@@ -29,6 +29,12 @@ class AlignmentSerializer(serializers.ModelSerializer):
         fields = ['id', 'framework', 'code', 'label', 'edition', 'is_active']
 
 
+class SubmitPlanSerializer(StrictInputMixin, serializers.Serializer):
+    """El envío usa la versión guardada; no acepta contenido ni un jefe del cliente."""
+
+    version = serializers.IntegerField(min_value=1)
+
+
 class PlannedActionSerializer(StrictInputMixin, serializers.ModelSerializer):
     """UUID opcional solo para actualizar acciones del mismo PAT; numero de servidor.
 

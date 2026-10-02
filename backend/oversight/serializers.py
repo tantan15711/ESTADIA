@@ -27,9 +27,9 @@ class WindowInput(StrictInputMixin, serializers.ModelSerializer):
 
 
 class AssignmentInput(StrictInputMixin, serializers.Serializer):
+    """El revisor procede de la cuenta, nunca de una elección por entrega."""
     window = serializers.IntegerField(min_value=1)
     owner = serializers.IntegerField(min_value=1)
-    supervisor = serializers.IntegerField(min_value=1)
 
 
 class EntryInput(StrictInputMixin, serializers.Serializer):

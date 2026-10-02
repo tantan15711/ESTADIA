@@ -1,6 +1,6 @@
 # Control de Planeacion
 
-Actualizado: 28 de septiembre de 2026. Esta guia describe codigo implementado,
+Actualizado: 2 de octubre de 2026. Esta guia describe codigo implementado,
 no solo requisitos. Complementa y actualiza el estado de ALCANCE_INSTITUCIONAL.md.
 
 ## Acceso y preparacion
@@ -21,6 +21,29 @@ monitorear, pero no gestionar cuentas, permisos de envio ni dictamenes finales.
 
 No se crean periodos ni entregas ficticias en la base local para llenar graficas.
 Sin asignaciones, una persona aparece como Sin asignaciones, no 0% ni 100%.
+
+## Enviar el PAT desde su captura
+
+El trabajador guarda el PAT y utiliza **Enviar al jefe inmediato**, junto a
+**Guardar PAT**. La confirmación envía exclusivamente la versión guardada; los
+cambios pendientes deben guardarse primero. El servidor utiliza el jefe de la
+entrega asignada en Calendario, no el nombre libre escrito en la plantilla.
+
+`POST /api/v1/annual-plans/{id}/submit/` recibe `{ "version": 3 }` y devuelve el
+PAT actualizado con su estado de revisión y permiso de edición. Reutiliza
+`oversight.services.transition`: no introduce un segundo flujo de aprobación.
+La vinculación y el envío son atómicos, con bloqueos de periodo, entrega y PAT.
+No crea asignaciones ni reemplaza otro PAT previamente vinculado a la entrega.
+
+El jefe da el visto bueno y la entrega pasa directamente a Planeación. No hace
+falta que el trabajador reciba una autorización para reenviar el mismo archivo.
+Si el jefe o Planeación lo devuelve, el trabajador corrige, guarda y vuelve a
+enviarlo al jefe. Mientras está en revisión o aceptado no se puede editar.
+
+Los errores de asignación o contenido no cambian el estado. El servidor conserva
+los controles de fechas, prórrogas, pausas manuales e informes pendientes. Una
+versión obsoleta devuelve 409; no se reintenta automáticamente con otra versión.
+El historial registra remitente, fecha y una copia de la versión enviada.
 
 ## Indicadores y grafica
 
