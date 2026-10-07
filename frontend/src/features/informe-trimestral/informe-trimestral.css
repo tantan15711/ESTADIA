@@ -1,3 +1,98 @@
 /* Estilos exclusivos del futuro Informe Trimestral.
    Usar clases con prefijo informe-trimestral- para no modificar PAT ni el inicio.
    La pantalla permanece vacia: este archivo es el punto de trabajo del equipo. */
+.informe-trimestral {
+  max-width: 1000px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.informe-trimestral section {
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 24px;
+  margin-top: 20px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
+}
+
+.informe-trimestral h2 {
+  margin-top: 0;
+  margin-bottom: 20px;
+  font-size: 20px;
+}
+
+.informe-trimestral h3 {
+  margin-top: 20px;
+}
+
+.informe-trimestral label {
+  display: block;
+  margin-bottom: 16px;
+  font-weight: 600;
+}
+
+.informe-trimestral input,
+.informe-trimestral select,
+.informe-trimestral textarea {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 7px;
+  padding: 10px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 7px;
+  font: inherit;
+}
+
+.informe-trimestral textarea {
+  min-height: 100px;
+  resize: vertical;
+}
+
+.informe-trimestral button {
+  padding: 10px 18px;
+  margin-right: 10px;
+  border: 0;
+  border-radius: 7px;
+  cursor: pointer;
+  font-weight: 600;
+}
+.informe-trimestral {
+  max-width: 1100px;
+  margin: 0 auto;
+  padding: 24px;
+}
+
+.informe-trimestral section {
+  margin-bottom: 24px;
+}
+
+.informe-trimestral section label {
+  max-width: 100%;
+}
+
+.informe-trimestral input[type="radio"] {
+  display: inline-block;
+  width: auto;
+  margin-right: 8px;
+}
+
+.informe-trimestral input[type="file"] {
+  background: #f8fafc;
+  padding: 12px;
+}
+
+.informe-trimestral button:first-of-type {
+  background: #e2e8f0;
+  color: #1e293b;
+}
+
+.informe-trimestral button:last-of-type {
+  background: #086b52;
+  color: #ffffff;
+}
+
+.informe-trimestral button:hover {
+  opacity: 0.9;
+}
