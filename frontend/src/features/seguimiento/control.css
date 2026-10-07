@@ -7,6 +7,7 @@
 .report-chart-person{overflow-wrap:anywhere;font-size:14px}.report-chart-bars{min-width:0}.report-bar-line{display:grid;grid-template-columns:minmax(0,1fr) 70px;align-items:center;gap:12px;font-size:12px;margin:5px 0}
 .report-bar{height:14px;background:#e3e9ed;overflow:hidden}.report-bar>span{height:100%;display:block;background:#326e99}.report-bar.accepted>span{background:#237050}
 .report-access-form{display:grid;gap:8px;min-width:210px;max-width:310px}.report-access-form>small{white-space:normal;overflow-wrap:anywhere}
+.supervisor-group form>label{max-width:460px}.supervisor-workers{border-top:1px solid var(--line);margin:18px 0;max-width:760px}.supervisor-worker{display:flex;align-items:center;gap:12px;padding:13px 4px;border-bottom:1px solid var(--line);font-size:14px}.supervisor-worker input{width:18px;height:18px;margin:0;flex-shrink:0}.supervisor-worker span{min-width:0;overflow-wrap:anywhere}.supervisor-worker small{margin-top:2px}
 .featured-count{font-size:11px;min-width:20px;background:#e4eef5;color:#24597b;padding:0 5px;border-radius:4px}.featured-label{color:#24597b!important}.government-filter{max-width:360px}
 .submission-receipt{display:grid;gap:5px;background:#edf3f7;border-left:3px solid #326e99;padding:16px;margin:18px 0;font-size:14px;overflow-wrap:anywhere}
 .submission-timeline{padding-left:24px}.submission-timeline li{padding:9px 0;overflow-wrap:anywhere}.submission-timeline time{display:block;font-size:13px;color:var(--muted)}

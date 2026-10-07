@@ -164,6 +164,40 @@ class ControlTests(TestCase):
         self.assertEqual(self.post('windows', {**data, 'id': r.data['id'], 'version': 99}, self.admin).status_code, 409)
         self.assertEqual(self.post('windows', {**data, 'id': r.data['id'], 'version': 1, 'enabled': False}, self.admin).status_code, 200)
 
+    def test_enabling_pat_assigns_active_workers_from_saved_supervisors(self):
+        data = {'kind': 'pat', 'year': self.year + 1, 'quarter': 0,
+                'opens_at': (self.now - timedelta(days=1)).isoformat(),
+                'closes_at': (self.now + timedelta(days=2)).isoformat(),
+                'evaluation_date': timezone.localdate().isoformat(),
+                'report_max_days': 30, 'enabled': True}
+        # No se abre parcialmente un periodo si un trabajador carece de jefe.
+        response = self.post('windows', data, self.admin)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('worker', str(response.data))
+        self.assertFalse(ReportingWindow.objects.filter(kind='pat', year=self.year + 1).exists())
+
+        self.worker.immediate_supervisor = self.boss
+        self.worker.save(update_fields=['immediate_supervisor'])
+        draft = self.post('windows', {**data, 'enabled': False}, self.admin)
+        self.assertEqual(draft.status_code, 200)
+        self.assertFalse(Obligation.objects.filter(window_id=draft.data['id']).exists())
+
+        self.other.immediate_supervisor = self.boss
+        self.other.save(update_fields=['immediate_supervisor'])
+        enabled = self.post('windows', {**data, 'id': draft.data['id'], 'version': 1}, self.admin)
+        self.assertEqual(enabled.status_code, 200, enabled.data)
+        items = Obligation.objects.filter(window_id=draft.data['id'])
+        self.assertEqual(set(items.values_list('owner_id', flat=True)), {self.worker.pk, self.other.pk})
+        self.assertTrue(all(item.supervisor_id == self.boss.pk for item in items))
+
+        # Guardar de nuevo no duplica ni altera el jefe histórico.
+        self.worker.immediate_supervisor = self.admin
+        self.worker.save(update_fields=['immediate_supervisor'])
+        repeated = self.post('windows', {**data, 'id': draft.data['id'], 'version': 2}, self.admin)
+        self.assertEqual(repeated.status_code, 200, repeated.data)
+        self.assertEqual(items.count(), 2)
+        self.assertEqual(items.get(owner=self.worker).supervisor_id, self.boss.pk)
+
     def test_anonymous_denied(self):
         self.assertEqual(self.client.get('/api/v1/control/').status_code, 403)
 
@@ -229,6 +263,7 @@ class ControlTests(TestCase):
         self.assertEqual(self.save_report(item).status_code, 200)
         self.client.force_authenticate(self.admin)
         self.assertEqual(self.client.get('/api/v1/control/').data['government'], [])
+
         self.assertEqual(self.change('submit', item=item).status_code, 200)
         self.client.force_authenticate(self.admin)
         data = self.client.get('/api/v1/control/').data
@@ -249,6 +284,55 @@ class ControlTests(TestCase):
         self.assertEqual(self.change('submit', item=item).status_code, 200)
         self.client.force_authenticate(self.admin)
         self.assertEqual(self.client.get('/api/v1/control/').data['government'], [])
+
+    def test_full_report_journey_from_opening_to_government_review(self):
+        """Integra calendario, jefatura predeterminada, corrección y métricas."""
+        self.worker.immediate_supervisor = self.boss
+        self.worker.save(update_fields=['immediate_supervisor'])
+        self.assertEqual(self.change('submit').status_code, 200)
+        self.assertEqual(self.change('approve', self.boss).status_code, 200)
+        self.assertEqual(self.change('approve', self.admin).status_code, 200)
+
+        window = self.post('windows', {
+            'kind': 'report', 'year': self.year, 'quarter': self.quarter,
+            'opens_at': (self.now-timedelta(days=1)).isoformat(),
+            'closes_at': (self.now+timedelta(days=2)).isoformat(),
+            'evaluation_date': timezone.localdate().isoformat(),
+            'report_max_days': 30, 'enabled': True,
+        }, self.admin)
+        self.assertEqual(window.status_code, 200, window.data)
+        assigned = self.post('assign', {'window': window.data['id'], 'owner': self.worker.pk}, self.admin)
+        self.assertEqual(assigned.status_code, 201, assigned.data)
+        self.assertEqual(assigned.data['supervisor'], self.boss.pk)
+        report = Obligation.objects.get(pk=assigned.data['id'])
+        self.assertEqual(self.save_report(report).status_code, 200)
+        sent = self.change('submit', item=report)
+        self.assertEqual(sent.status_code, 200, sent.data)
+        self.assertEqual(sent.data['state'], 'boss')
+        self.assertEqual(sent.data['submissions'][0]['username'], self.worker.username)
+        self.assertEqual(self.change('return', self.boss, 'Aclarar el resultado', report).data['state'], 'correction')
+        report.refresh_from_db()
+        corrected = [{**report.entries[0], 'explanation': 'Resultado aclarado'}]
+        self.assertEqual(self.save_report(report, corrected).status_code, 200)
+        self.assertEqual(self.change('submit', item=report).data['state'], 'boss')
+        self.assertEqual(self.change('approve', self.boss, item=report).data['state'], 'planning')
+        self.assertEqual(self.change('approve', self.aux, item=report).status_code, 403)
+        self.assertEqual(self.change('approve', self.admin, item=report).data['state'], 'accepted')
+
+        self.client.force_authenticate(self.admin)
+        data = self.client.get('/api/v1/control/').data
+        row = next(item for item in data['obligations'] if item['id'] == report.pk)
+        self.assertEqual(len(row['submissions']), 2)
+        self.assertEqual(data['action_metrics'][0]['percentage'], 50)
+        self.assertEqual(len(data['government']), 1)
+        candidate = data['government'][0]
+        self.assertTrue(candidate['can_decide'])
+        decision = self.post('government', {
+            'obligation': report.pk, 'version': candidate['version'],
+            'entry_id': candidate['entry_id'], 'suitable': True,
+            'reason': 'Resultado institucional verificable',
+        }, self.admin)
+        self.assertEqual(decision.status_code, 200, decision.data)
 
     def test_each_resubmission_keeps_sender_and_server_timestamp(self):
         from unittest.mock import patch

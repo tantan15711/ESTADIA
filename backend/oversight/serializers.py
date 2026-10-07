@@ -32,6 +32,14 @@ class AssignmentInput(StrictInputMixin, serializers.Serializer):
     owner = serializers.IntegerField(min_value=1)
 
 
+class SupervisorGroupInput(StrictInputMixin, serializers.Serializer):
+    """Grupo completo de un director con la asignación observada por el cliente."""
+
+    director = serializers.IntegerField(min_value=1)
+    workers = serializers.ListField(child=serializers.IntegerField(min_value=1), max_length=500)
+    expected = serializers.DictField(child=serializers.IntegerField(min_value=1, allow_null=True))
+
+
 class EntryInput(StrictInputMixin, serializers.Serializer):
     id = serializers.UUIDField()
     action = serializers.UUIDField(allow_null=True)

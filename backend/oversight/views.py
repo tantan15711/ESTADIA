@@ -19,7 +19,7 @@ from rest_framework.response import Response
 from accounts.serializers import UserSerializer
 from planning.models import AnnualPlan
 from .models import ReportingWindow, Obligation, Extension, GovernmentDecision
-from .serializers import (WindowInput, AssignmentInput, DeliveryInput, TransitionInput,
+from .serializers import (WindowInput, AssignmentInput, SupervisorGroupInput, DeliveryInput, TransitionInput,
                           ExtensionInput, ExtensionDecisionInput, GovernmentInput, ReportAccessInput)
 from .services import (monitoring, visible_obligations, deadline, overdue, guard_new_work,
                        guard_version, guard_window, validate_report, transition, log_event, EDITABLE, submission_block_reason)
@@ -52,6 +52,31 @@ def window_data(window):
             'quarter': window.quarter, 'opens_at': window.opens_at, 'closes_at': window.closes_at,
             'evaluation_date': window.evaluation_date, 'report_max_days': window.report_max_days,
             'enabled': window.enabled, 'version': window.version}
+
+
+def assign_pat_workers(window, actor):
+    """Al habilitar un PAT, fija el jefe vigente de cada trabajador una sola vez."""
+    users = get_user_model().objects
+    workers = list(users.filter(role='trabajador', is_active=True).select_related(
+        'department', 'immediate_supervisor').order_by('pk'))
+    existing = set(Obligation.objects.filter(window=window).values_list('owner_id', flat=True))
+    pending = [worker for worker in workers if worker.pk not in existing]
+    missing = []
+    for worker in pending:
+        if not worker.department_id or not worker.immediate_supervisor_id:
+            missing.append(worker.username)
+            continue
+        try:
+            worker.validate_immediate_supervisor()
+        except ModelValidationError:
+            missing.append(worker.username)
+    if missing:
+        raise ValidationError('Antes de habilitar el PAT, asigna departamento y jefe inmediato válido a: ' + ', '.join(missing))
+    for worker in pending:
+        item = Obligation.objects.create(window=window, owner=worker, department=worker.department,
+                                         supervisor=worker.immediate_supervisor)
+        log_event(actor, 'assigned', item, extra={
+            'supervisor': item.supervisor_id, 'window': window.pk, 'owner': worker.pk})
 
 
 def item_data(item, user):
@@ -187,6 +212,8 @@ class ControlViewSet(viewsets.ViewSet):
             if ReportingWindow.objects.filter(kind=values['kind'], year=values['year'], quarter=values['quarter']).exists():
                 raise ValidationError('Ya existe ese periodo. Edítalo en el listado.')
             window = ReportingWindow.objects.create(**values)
+        if window.kind == ReportingWindow.Kind.PAT and window.enabled:
+            assign_pat_workers(window, request.user)
         log_event(request.user, 'window_saved', extra=window_data(window))
         return Response(window_data(window))
 
@@ -211,6 +238,44 @@ class ControlViewSet(viewsets.ViewSet):
             raise ValidationError('La persona ya tiene una obligación en ese periodo.')
         log_event(request.user, 'assigned', item, extra={'supervisor': boss.pk, 'window': window.pk, 'owner': owner.pk})
         return Response(item_data(item, request.user), status=201)
+
+    @extend_schema(request=SupervisorGroupInput, responses=OpenApiTypes.OBJECT)
+    @action(detail=False, methods=['post'], url_path='supervisor-group')
+    @transaction.atomic
+    def supervisor_group(self, request):
+        """Asigna trabajadores activos del área y conserva jefes de entregas previas."""
+        require_admin(request.user)
+        values = parsed(SupervisorGroupInput, request.data)
+        users = get_user_model().objects
+        director = get_object_or_404(users.select_for_update(), pk=values['director'],
+                                     role='director', is_active=True)
+        if not director.department_id:
+            raise ValidationError('El director debe tener un departamento asignado.')
+        workers = list(users.select_for_update().filter(role='trabajador', is_active=True,
+                                                        department_id=director.department_id).order_by('pk'))
+        current = {str(person.pk): person.immediate_supervisor_id for person in workers}
+        if values['expected'] != current:
+            from forms_app.views import Conflict
+            raise Conflict('Las asignaciones cambiaron. Actualiza la lista antes de guardar.')
+        selected = set(values['workers'])
+        if len(selected) != len(values['workers']) or not selected.issubset({p.pk for p in workers}):
+            raise ValidationError('Selecciona únicamente trabajadores activos del departamento del director, sin duplicados.')
+        changes = []
+        for person in workers:
+            next_supervisor = director.pk if person.pk in selected else (
+                None if person.immediate_supervisor_id == director.pk else person.immediate_supervisor_id
+            )
+            if person.immediate_supervisor_id != next_supervisor:
+                changes.append({'worker': person.pk, 'before': person.immediate_supervisor_id,
+                                'after': next_supervisor})
+                person.immediate_supervisor_id = next_supervisor
+                person.validate_immediate_supervisor()
+                person.save(update_fields=['immediate_supervisor'])
+        if changes:
+            log_event(request.user, 'supervisor_group_changed', extra={
+                'director': director.pk, 'department': str(director.department_id), 'changes': changes,
+            })
+        return Response({'director': director.pk, 'workers': sorted(selected), 'changed': len(changes)})
 
     @extend_schema(request=DeliveryInput, responses=OpenApiTypes.OBJECT)
     @action(detail=False, methods=['post'], url_path=r'deliveries/(?P<item_id>\d+)')

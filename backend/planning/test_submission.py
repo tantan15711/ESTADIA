@@ -70,7 +70,7 @@ class SubmitPlanTests(TestCase):
         self.item.delete()
         result = self.submit()
         self.assertEqual(result.status_code, 400)
-        self.assertIn('asignarte', str(result.data))
+        self.assertIn('No tienes una entrega PAT', str(result.data))
         self.assertEqual(Obligation.objects.count(), 0)
 
     def test_other_linked_pat_is_not_replaced(self):

@@ -136,7 +136,7 @@ def validate_report(item, plan, entries):
 def submit_saved_plan(plan, user, version):
     """Vincula y envía un PAT guardado desde su editor, en una sola transacción.
 
-    Planeación debe haber asignado la entrega y su jefe. No creamos obligaciones
+    El periodo PAT habilitado debe haber creado la entrega y fijado su jefe. No creamos obligaciones
     ni sustituimos otro PAT vinculado. El orden periodo -> obligación -> PAT
     coincide con el panel institucional; la versión impide enviar una edición
     distinta de la que está viendo el trabajador. transition conserva todas las
@@ -149,7 +149,7 @@ def submit_saved_plan(plan, user, version):
         raise PermissionDenied('Solo quien elabora puede enviar su PAT.')
     assigned = Obligation.objects.filter(owner=user, window__kind='pat', window__year=plan.year).first()
     if assigned is None:
-        raise ValidationError('Planeación debe asignarte una entrega de PAT y un jefe inmediato para este ejercicio antes de enviarlo.')
+        raise ValidationError('No tienes una entrega PAT para este ejercicio. Pide al Superadmin que habilite o vuelva a guardar el periodo y revise tu jefe inmediato.')
     window = ReportingWindow.objects.select_for_update().get(pk=assigned.window_id)
     item = Obligation.objects.select_for_update().get(pk=assigned.pk)
     item.window = window

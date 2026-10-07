@@ -8,7 +8,7 @@ from django.test import RequestFactory, TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from oversight.models import Obligation, ReportingWindow
+from oversight.models import Obligation, ReportingWindow, WorkflowEvent
 from .models import Department, User
 
 
@@ -116,3 +116,49 @@ class SupervisorTests(TestCase):
         })
         self.assertTrue(form.is_valid(), form.errors)
         self.assertEqual(form.save().immediate_supervisor_id, self.boss.pk)
+
+    def test_superadmin_assigns_whole_group_without_rewriting_old_deliveries(self):
+        previous = Obligation.objects.create(window=self.window(), owner=self.worker,
+            department=self.area, supervisor=self.boss)
+        another_boss = User.objects.create_user('Otro director', role='director', department=self.area)
+        second = User.objects.create_user('Segundo trabajador', department=self.area,
+                                          immediate_supervisor=self.boss)
+        expected = {str(self.worker.pk): None, str(second.pk): self.boss.pk}
+        payload = {'director': another_boss.pk, 'workers': [self.worker.pk, second.pk],
+                   'expected': expected}
+        response = self.api.post('/api/v1/control/supervisor-group/', payload, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['changed'], 2)
+        self.worker.refresh_from_db()
+        second.refresh_from_db()
+        previous.refresh_from_db()
+        self.assertEqual(self.worker.immediate_supervisor_id, another_boss.pk)
+        self.assertEqual(second.immediate_supervisor_id, another_boss.pk)
+        self.assertEqual(previous.supervisor_id, self.boss.pk)
+        self.assertEqual(WorkflowEvent.objects.filter(action='supervisor_group_changed').count(), 1)
+        # El listado obsoleto no puede volver a escribir sobre un cambio reciente.
+        self.assertEqual(self.api.post('/api/v1/control/supervisor-group/', payload, format='json').status_code, 409)
+        fresh = {str(self.worker.pk): another_boss.pk, str(second.pk): another_boss.pk}
+        response = self.api.post('/api/v1/control/supervisor-group/', {
+            'director': another_boss.pk, 'workers': [second.pk], 'expected': fresh,
+        }, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.worker.refresh_from_db()
+        self.assertIsNone(self.worker.immediate_supervisor_id)
+
+    def test_supervisor_group_rejects_other_roles_and_departments(self):
+        outsider_area = Department.objects.create(name='Otra área')
+        outsider = User.objects.create_user('Trabajador externo', department=outsider_area)
+        expected = {str(self.worker.pk): None}
+        payload = {'director': self.boss.pk, 'workers': [self.worker.pk], 'expected': expected}
+        for person in (self.worker, self.boss):
+            self.api.force_authenticate(person)
+            self.assertEqual(self.api.post('/api/v1/control/supervisor-group/', payload, format='json').status_code, 403)
+        self.api.force_authenticate(self.admin)
+        self.assertEqual(self.api.post('/api/v1/control/supervisor-group/', {
+            **payload, 'workers': [outsider.pk],
+        }, format='json').status_code, 400)
+        self.assertEqual(self.api.post('/api/v1/control/supervisor-group/', {
+            **payload, 'director': self.worker.pk,
+        }, format='json').status_code, 404)
+        self.assertIsNone(User.objects.get(pk=self.worker.pk).immediate_supervisor_id)

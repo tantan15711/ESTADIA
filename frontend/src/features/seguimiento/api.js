@@ -5,6 +5,7 @@ export const controlApi = {
   load: () => request('/control/'),
   window: (data) => post('windows', data),
   assign: (data) => post('assign', data),
+  supervisorGroup: (data) => post('supervisor-group', data),
   save: (id, data) => post(`deliveries/${id}`, data),
   transition: (id, data) => post(`transitions/${id}`, data),
   extension: (data) => post('extensions', data),

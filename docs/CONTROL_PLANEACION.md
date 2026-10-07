@@ -1,26 +1,57 @@
 # Control de Planeacion
 
-Actualizado: 2 de octubre de 2026. Esta guia describe codigo implementado,
+Actualizado: 7 de octubre de 2026. Esta guia describe codigo implementado,
 no solo requisitos. Complementa y actualiza el estado de ALCANCE_INSTITUCIONAL.md.
 
 ## Acceso y preparacion
 
 El Superadmin entra al frontend con una cuenta Django que tenga is_superuser=True.
-La cuenta local existente es adminlocal; sus credenciales permanecen fuera de Git.
-Cambiar solamente role a superadmin no concede privilegios. El inicio de esa
+Sus credenciales permanecen fuera de Git. Cambiar solamente role a superadmin
+no concede privilegios. El inicio de esa
 cuenta abre Control de Planeacion. Un auxiliar con planning_access tambien puede
 monitorear, pero no gestionar cuentas, permisos de envio ni dictamenes finales.
 
-1. Crear cuentas y asignar departamentos desde Usuarios > Administrar cuentas.
+1. Crear cuentas y asignar perfiles y departamentos desde Usuarios > Administrar cuentas.
+   En Usuarios, seleccionar un director y guardar el grupo de trabajadores de
+   su departamento. El jefe predeterminado se aplica a entregas futuras.
 2. Configurar los periodos en Calendario: apertura, cierre, evaluacion y plazo
    entre realizacion de actividad y reporte. T4 permite elegir corte de diciembre.
-3. Asignar cada entrega a una persona y un jefe inmediato distinto. Estas
+3. Al habilitar el periodo PAT se crean las entregas de todos los trabajadores
+   activos con departamento y jefe inmediato predeterminado. Si alguno carece
+   de esa relacion, el servidor rechaza la habilitacion e indica su nombre;
+   puede guardarse primero el periodo deshabilitado. Guardarlo otra vez incorpora
+   trabajadores nuevos sin duplicar entregas ni cambiar jefes ya registrados.
+   Los informes trimestrales siguen asignandose individualmente. Estas
    obligaciones, no la lista de archivos recibidos, forman el denominador.
-4. El trabajador prepara su entrega desde Entregas o Informe Trimestral. Para PAT
-   elige un borrador guardado; para el informe elige su PAT aceptado del ejercicio.
+4. Aceptar primero el PAT del ejercicio: trabajador, jefe y Superadmin.
+   Después asignar la entrega trimestral. El trabajador entra a Informe
+   Trimestral > Entregas y revisiones, elige su PAT aceptado y captura todas
+   las actividades programadas para ese trimestre, incluso las no realizadas.
+
+El formulario trimestral parcial en `/informe-trimestral` guarda otro borrador
+con periodo, área y descripción de actividades. **No se envía directamente**:
+el botón Preparar envío institucional lleva a la entrega oficial. Los demás
+campos y adjuntos de aquel borrador aún no persisten en el servidor.
 
 No se crean periodos ni entregas ficticias en la base local para llenar graficas.
 Sin asignaciones, una persona aparece como Sin asignaciones, no 0% ni 100%.
+
+## Grupos y cuatro perfiles
+
+El Superadmin crea cuentas y cambia nombres o contraseñas en Administración.
+Solo él configura el calendario, asigna entregas y acepta o devuelve la
+revisión final. El director revisa entregas de sus trabajadores asignados;
+puede dar visto bueno o devolver con motivo. El auxiliar con acceso a
+Planeación puede monitorear, pero no aprobar ni crear cuentas. El trabajador
+elabora, guarda, envía y corrige sus documentos.
+
+En Seguimiento > Usuarios, **Trabajadores por jefe inmediato** muestra los
+directores y los trabajadores activos del mismo departamento. Marcar y guardar
+un grupo asigna ese director como jefe predeterminado; desmarcar a alguien que
+ya dependía de él retira esa relación. El Superadmin puede trasladar un
+trabajador desde otro director del área. Se registra el cambio y el servidor
+rechaza una lista desactualizada (409). Las entregas ya asignadas conservan
+el jefe que tenían; solo las nuevas toman la relación actual.
 
 ## Enviar el PAT desde su captura
 

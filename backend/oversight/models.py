@@ -126,6 +126,7 @@ class WorkflowEvent(models.Model):
         ('extension_requested', 'Solicitud de prórroga'),
         ('extension_decided', 'Resolución de prórroga'),
         ('government_decided', 'Dictamen para gobierno'),
+        ('supervisor_group_changed', 'Cambio de grupo de jefatura'),
     ])
     note = models.TextField('Observación', blank=True)
     snapshot = models.JSONField('Datos de la versión registrada', default=dict)

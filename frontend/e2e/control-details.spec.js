@@ -122,3 +122,36 @@ test('la entrega usa el jefe de la cuenta sin volver a seleccionarlo', async ({ 
   await page.screenshot({ path: testInfo.outputPath('jefe-predeterminado.png'), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
 });
+
+test('el superadmin asigna un grupo desde Usuarios y ve el jefe actualizado', async ({ page }) => {
+  const data = await mock(page);
+  data.people.push({ id: 20, username: 'Secretaría Académica', first_name: 'Liz', last_name: 'Alvarado',
+    role: 'director', role_label: 'Director', department: 'academica', department_name: 'Secretaría Académica' });
+  Object.assign(data.people[1], { username: 'Servicios Escolares', first_name: 'Wendy', last_name: 'Marroquín',
+    department: 'academica', department_name: 'Secretaría Académica', immediate_supervisor: null });
+  await page.reload();
+  const requests = [];
+  await page.route('**/api/v1/control/supervisor-group/', (route) => {
+    const body = route.request().postDataJSON();
+    requests.push(body);
+    data.people[1].immediate_supervisor = 20;
+    data.people[1].immediate_supervisor_name = 'Secretaría Académica';
+    return route.fulfill({ json: { director: 20, workers: [1], changed: 1 } });
+  });
+  await page.getByRole('tab', { name: 'Usuarios', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Director', exact: true }).selectOption('20');
+  await page.getByRole('checkbox', { name: /Wendy Marroquín/ }).check();
+  await page.getByRole('button', { name: 'Guardar grupo' }).click();
+  await expect(page.getByRole('status')).toHaveText('Cambios guardados.');
+  expect(requests).toEqual([{ director: 20, workers: [1], expected: { 1: null } }]);
+  await expect(page.getByRole('checkbox', { name: /Wendy Marroquín/ })).toBeChecked();
+});
+
+test('el formulario trimestral abre la bandeja real de entregas', async ({ page }) => {
+  await mock(page);
+  await page.goto('/informe-trimestral');
+  await page.getByRole('link', { name: 'Preparar envío institucional' }).click();
+  await expect(page).toHaveURL(/\/informe-trimestral\/entregas$/);
+  await expect(page.getByRole('heading', { name: 'Informe Trimestral', exact: true })).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Entregas', exact: true })).toBeVisible();
+});

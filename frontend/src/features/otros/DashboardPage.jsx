@@ -20,7 +20,7 @@ export default function DashboardPage() {
       if (!active) return;
       const recent = [
         ...(plans.status === 'fulfilled' ? plans.value.results.map((p) => ({ id: p.id, title: `PAT ${p.year}`, detail: p.responsible_name, date: p.updated_at, url: `/pat/${p.id}`, type: 'PAT' })) : []),
-        ...(records.status === 'fulfilled' ? records.value.results.map((r) => ({ id: r.id, title: r.title, detail: `${r.year} / ${r.period}`, date: r.updated_at, url: `/registros/${r.id}`, type: 'Formato' })) : []),
+        ...(records.status === 'fulfilled' ? records.value.results.map((r) => ({ id: r.id, title: r.title, detail: `${r.year} / ${r.period}`, date: r.updated_at, url: r.form === 'informe-trimestral' ? `/informe-trimestral/${r.id}` : `/registros/${r.id}`, type: 'Formato' })) : []),
       ].sort((a, b) => Date.parse(b.date) - Date.parse(a.date)).slice(0, 5);
       setState({ loading: false, recent, errors: [plans, records].filter((r) => r.status === 'rejected').map((r) => r.reason.message) });
     });

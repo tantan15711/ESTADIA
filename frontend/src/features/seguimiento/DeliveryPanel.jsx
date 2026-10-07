@@ -3,7 +3,7 @@ import { Link, useBlocker } from 'react-router-dom';
 import { Plus, Save, Send, Check, Undo2, Trash2 } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { controlApi, dateLabel } from './api';
-import { eventLabel, snapshotForDisplay } from '../../i18n/es';
+import { eventLabel } from '../../i18n/es';
 
 function blank(action = null) {
   return { id: crypto.randomUUID(), action: action?.id || null, description: action?.description || '', unit: action?.unit || '', realized: '0', performed_on: null, explanation: '', government_candidate: false };
@@ -65,6 +65,6 @@ export default function DeliveryPanel({ item, plans, busy, run, user, onClose })
       {item.can_edit && <div className="control-actions"><label>Solicitar plazo hasta<input type="datetime-local" value={until} onChange={(e) => setUntil(e.target.value)} /></label><button disabled={busy || !until || !note.trim()} onClick={() => run(() => controlApi.extension({ obligation: item.id, reason: note, requested_until: new Date(until).toISOString() }))}>Solicitar prórroga</button></div>}
     </div>}
     {!!item.submissions?.length && <section className="control-section"><h2>Envíos y reenvíos</h2><ol className="submission-timeline">{item.submissions.map((s, i) => <li key={i}><strong>{i === 0 ? 'Envío inicial' : `Reenvío ${i}`} / {s.name} ({s.username})</strong><time dateTime={s.at}>{dateLabel(s.at)} (CDMX)</time></li>)}</ol></section>}
-    <details className="control-section"><summary>Historial de la entrega ({item.history.length})</summary>{item.history.map((h, i) => <article className="control-history" key={i}><strong>{eventLabel(h.action)} / {h.actor__username}</strong><small>{dateLabel(h.created_at)}</small><p>{h.note}</p><details><summary>Versión registrada</summary><pre>{JSON.stringify(snapshotForDisplay(h.snapshot), null, 2)}</pre></details></article>)}</details>
+    <details className="control-section"><summary>Historial de la entrega ({item.history.length})</summary>{item.history.map((h, i) => <article className="control-history" key={i}><strong>{eventLabel(h.action)} / {h.actor__username}</strong><small>{dateLabel(h.created_at)}</small><p>{h.note}</p></article>)}</details>
   </section>;
 }

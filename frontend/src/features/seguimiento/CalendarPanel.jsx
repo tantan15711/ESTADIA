@@ -4,7 +4,7 @@ import { controlApi, dateLabel, localDateTime } from './api';
 
 const empty = () => ({ kind: 'pat', year: new Date().getFullYear(), quarter: 0, opens_at: '', closes_at: '', evaluation_date: '', report_max_days: 30, enabled: true });
 
-/** Calendario y obligaciones son decisiones explicitas del Superadmin. */
+/** El PAT habilitado asigna entregas según la jefatura predeterminada. */
 export default function CalendarPanel({ data, run, busy }) {
   const [draft, setDraft] = useState(empty);
   const [assignment, setAssignment] = useState({ window: '', owner: '' });
@@ -33,8 +33,8 @@ export default function CalendarPanel({ data, run, busy }) {
       <label>Plazo por actividad (días)<input required type="number" min="1" max="365" value={draft.report_max_days} onChange={(e) => set('report_max_days', Number(e.target.value))} /></label>
       <label className="control-check"><input type="checkbox" checked={draft.enabled} onChange={(e) => set('enabled', e.target.checked)} />Captura habilitada</label>
     </fieldset><div className="control-actions"><button className="primary" disabled={busy}><Save size={17} />Guardar periodo</button>{draft.id && <button type="button" onClick={() => setDraft(empty())}>Cancelar</button>}</div></form>
-    <form className="control-section" onSubmit={(e) => { e.preventDefault(); run(() => controlApi.assign(assignment)); }}><h2><UserPlus size={19} />Asignar entrega</h2><fieldset className="control-grid" disabled={busy}>
-      <label>Periodo<select required value={assignment.window} onChange={(e) => setAssignment({ ...assignment, window: Number(e.target.value) })}><option value="">Seleccionar</option>{data.windows.map((w) => <option key={w.id} value={w.id}>{w.label}</option>)}</select></label>
+    <form className="control-section" onSubmit={(e) => { e.preventDefault(); run(() => controlApi.assign(assignment)); }}><h2><UserPlus size={19} />Asignar informe trimestral</h2><fieldset className="control-grid" disabled={busy}>
+      <label>Periodo<select required value={assignment.window} onChange={(e) => setAssignment({ ...assignment, window: Number(e.target.value), owner: '' })}><option value="">Seleccionar</option>{data.windows.filter((w) => w.kind === 'report').map((w) => <option key={w.id} value={w.id}>{w.label}</option>)}</select></label>
       <label>Responsable<select required value={assignment.owner} onChange={(e) => setAssignment({ ...assignment, owner: Number(e.target.value) })}><option value="">Seleccionar</option>{data.people.filter((p) => p.department).map((p) => <option key={p.id} value={p.id}>{p.username} / {p.department_name}</option>)}</select></label>
       <label>Jefe inmediato predeterminado<input readOnly value={assignedPerson ? assignedPerson.immediate_supervisor_name || 'Sin jefe asignado' : ''} /></label>
     </fieldset><button className="primary" disabled={busy || !assignedPerson?.immediate_supervisor}><UserPlus size={17} />Asignar</button></form>
