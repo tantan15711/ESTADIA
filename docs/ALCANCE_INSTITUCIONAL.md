@@ -1,5 +1,10 @@
 # Alcance institucional vigente
 
+Estado tecnico actualizado el 28 de septiembre: consultar [CONTROL_PLANEACION.md](CONTROL_PLANEACION.md).
+El seguimiento, flujo operativo, periodos, prorrogas y bandeja gubernamental ya
+tienen implementacion. Se agregaron graficas de entregas, permiso individual y
+acuses. El estado de entrega descrito mas abajo corresponde al corte anterior.
+
 Actualizado: 24 de septiembre de 2026. Fuente: requisitos y aclaraciones del
 responsable del proyecto. Este documento sustituye las decisiones de alcance
 anteriores cuando exista contradiccion; no implica que todo este implementado.

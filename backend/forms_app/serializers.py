@@ -55,17 +55,17 @@ class RecordSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({key: 'Campo desconocido.' for key in unknown})
         form = attrs.get('form', self.instance.form if self.instance else None)
         if not form or not form.is_active:
-            raise serializers.ValidationError({'form': 'El formato no esta disponible para captura.'})
+            raise serializers.ValidationError({'form': 'El formato no está disponible para captura.'})
         # La version del contenido puede avanzar solo mediante migracion explicita.
         if self.instance:
             if form.pk != self.instance.form_id:
                 raise serializers.ValidationError({'form': 'No se puede cambiar el formato de un registro.'})
             if 'version' not in attrs:
-                raise serializers.ValidationError({'version': 'Incluye la version que estas editando.'})
+                raise serializers.ValidationError({'version': 'Incluye la versión que estás editando.'})
             if self.instance.schema_version != form.schema_version:
-                raise serializers.ValidationError({'data': 'El contrato cambio; se requiere una migracion del borrador.'})
+                raise serializers.ValidationError({'data': 'El contrato cambió; se requiere una migración del borrador.'})
         elif 'version' in attrs:
-            raise serializers.ValidationError({'version': 'La version inicial la asigna el servidor.'})
+            raise serializers.ValidationError({'version': 'La versión inicial la asigna el servidor.'})
         period = attrs.get('period', self.instance.period if self.instance else 1)
         if period > form.periods_per_year:
             raise serializers.ValidationError({'period': 'Periodo fuera del calendario de este formato.'})
@@ -75,6 +75,22 @@ class RecordSerializer(serializers.ModelSerializer):
         errors = list(Draft202012Validator(form.data_schema).iter_errors(payload))
         if errors:
             raise serializers.ValidationError({'data': [
-                f'{".".join(str(part) for part in e.path) or "data"}: {e.message}' for e in errors[:10]
+                schema_error_message(error) for error in errors[:10]
             ]})
         return attrs
+
+
+def schema_error_message(error):
+    """Mensajes españoles sin copiar texto inglés ni datos del usuario al error."""
+    title = error.schema.get('title', 'Contenido')
+    limits = {
+        'maxLength': f'Use como máximo {error.validator_value} caracteres.',
+        'minLength': f'Use al menos {error.validator_value} caracteres.',
+        'required': 'Complete los campos obligatorios.',
+        'additionalProperties': 'El contenido incluye campos no admitidos.',
+        'type': 'El tipo de dato no es válido para este campo.',
+        'enum': 'Seleccione una de las opciones disponibles.',
+        'minimum': f'El valor mínimo es {error.validator_value}.',
+        'maximum': f'El valor máximo es {error.validator_value}.',
+    }
+    return f'{title}: {limits.get(error.validator, "Revise el valor de este campo.")}'

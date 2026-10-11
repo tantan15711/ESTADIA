@@ -1,8 +1,7 @@
-/* Estilos exclusivos del futuro Informe Trimestral.
-   Usar clases con prefijo informe-trimestral- para no modificar PAT ni el inicio.
-   La pantalla permanece vacia: este archivo es el punto de trabajo del equipo. */
+/* Estilos aportados por el equipo, limitados al Informe Trimestral.
+   Las reglas duplicadas se consolidan conservando sus valores finales. */
 .informe-trimestral {
-  max-width: 1000px;
+  max-width: 1100px;
   margin: 0 auto;
   padding: 24px;
 }
@@ -13,6 +12,7 @@
   border-radius: 12px;
   padding: 24px;
   margin-top: 20px;
+  margin-bottom: 24px;
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.05);
 }
 
@@ -30,6 +30,10 @@
   display: block;
   margin-bottom: 16px;
   font-weight: 600;
+}
+
+.informe-trimestral section label {
+  max-width: 100%;
 }
 
 .informe-trimestral input,
@@ -50,28 +54,6 @@
   resize: vertical;
 }
 
-.informe-trimestral button {
-  padding: 10px 18px;
-  margin-right: 10px;
-  border: 0;
-  border-radius: 7px;
-  cursor: pointer;
-  font-weight: 600;
-}
-.informe-trimestral {
-  max-width: 1100px;
-  margin: 0 auto;
-  padding: 24px;
-}
-
-.informe-trimestral section {
-  margin-bottom: 24px;
-}
-
-.informe-trimestral section label {
-  max-width: 100%;
-}
-
 .informe-trimestral input[type="radio"] {
   display: inline-block;
   width: auto;
@@ -81,6 +63,15 @@
 .informe-trimestral input[type="file"] {
   background: #f8fafc;
   padding: 12px;
+}
+
+.informe-trimestral button {
+  padding: 10px 18px;
+  margin-right: 10px;
+  border: 0;
+  border-radius: 7px;
+  cursor: pointer;
+  font-weight: 600;
 }
 
 .informe-trimestral button:first-of-type {
@@ -95,4 +86,16 @@
 
 .informe-trimestral button:hover {
   opacity: 0.9;
+}
+
+.informe-heading-actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.informe-record-meta { color: var(--muted); font-size: 13px; margin-bottom: 10px; }
+.informe-save-note { border-left: 3px solid #b98927; padding: 8px 12px; color: #514629; background: #fbf6e8; font-size: 13px; }
+.informe-fields { border: 0; padding: 0; margin: 0; }
+.informe-list-filters { display: grid; grid-template-columns: minmax(0, 1fr) 140px 44px 44px; gap: 14px; align-items: end; margin-bottom: 24px; }
+.informe-list-filters button { height: 44px; }
+@media (max-width: 700px) {
+  .informe-trimestral { padding: 0; }
+  .informe-list-filters { grid-template-columns: minmax(0, 1fr) 44px 44px; }
+  .informe-list-filters label:first-child { grid-column: 1 / 4; }
 }

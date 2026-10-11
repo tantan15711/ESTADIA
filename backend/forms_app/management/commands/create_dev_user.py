@@ -33,6 +33,6 @@ class Command(BaseCommand):
             validate_password(password, User(username=username))
         except ValidationError as error:
             raise CommandError('; '.join(error.messages))
-        department, _ = Department.objects.get_or_create(name='Planeacion Educativa')
+        department, _ = Department.objects.get_or_create(name='Planeación Educativa')
         User.objects.create_user(username=username, password=password, department=department)
         self.stdout.write(self.style.SUCCESS(f'Created development worker: {username}'))

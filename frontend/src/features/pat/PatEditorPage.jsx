@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Plus, Save, Check, RotateCcw, RefreshCw, Download } from 'lucide-react';
+import { ArrowLeft, Plus, Save, Send, Check, RotateCcw, RefreshCw, Download } from 'lucide-react';
 import { patApi } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import { SheetHeader, GeneralFields, ActionTable, NameFields } from './PatSheet';
@@ -29,6 +29,8 @@ export default function PatEditorPage() {
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
   const [conflict, setConflict] = useState(false);
   const saveLock = useRef(false);
   const blocker = useBlocker(() => dirty && !saveLock.current);
@@ -50,7 +52,7 @@ export default function PatEditorPage() {
   }, [dirty]);
   useEffect(() => {
     let active = true;
-    setLoading(true); setLoadError(''); setError(''); setConflict(false); setSaved(false);
+    setLoading(true); setLoadError(''); setError(''); setConflict(false); setSaved(false); setSubmitted(false);
     Promise.all([patApi.alignments(), id ? patApi.get(id) : null]).then(([catalog, plan]) => {
       if (!active) return;
       setReferences(catalog); setRecord(plan); setDraft(plan ? fromServer(plan) : newPlan(user)); setDirty(false);
@@ -68,7 +70,7 @@ export default function PatEditorPage() {
     event.preventDefault();
     if (saveLock.current || conflict) return;
     if (draft.evaluation_achievements.some((text) => wordCount(text) > 100)) {
-      setError('Cada logro debe tener un maximo de 100 palabras.'); return;
+      setError('Cada logro debe tener un máximo de 100 palabras.'); return;
     }
     saveLock.current = true; setBusy(true); setError(''); setSaved(false);
     try {
@@ -87,6 +89,18 @@ export default function PatEditorPage() {
     catch (e) { setError(e.message); setConflict(e.status === 409); }
     finally { setExporting(false); }
   }
+  async function send() {
+    // Nunca enviar datos sin guardar ni repetir un POST automáticamente. Un error
+    // conserva la captura; Django decide permisos, plazo y jefe de la obligación.
+    if (saveLock.current || !record || dirty || busy || exporting || conflict || !record.can_edit || record.owner !== user.id) return;
+    if (!window.confirm('¿Enviar el PAT guardado al jefe inmediato asignado? No podrás editarlo mientras esté en revisión.')) return;
+    saveLock.current = true; setBusy(true); setSending(true); setError(''); setSaved(false);
+    try {
+      const updated = await patApi.submit(record.id, record.version);
+      setRecord(updated); setDraft(fromServer(updated)); setSubmitted(true);
+    } catch (e) { setError(e.message); setConflict(e.status === 409); }
+    finally { saveLock.current = false; setBusy(false); setSending(false); }
+  }
   if (loading) return <p role="status">Cargando PAT...</p>;
   if (loadError) return <><p className="error" role="alert">{loadError}</p><button onClick={() => setRetry(retry + 1)}><RefreshCw size={17} />Reintentar</button><Link className="back-link" to="/">Volver a PAT</Link></>;
   const readonly = Boolean(record && !record.can_edit);
@@ -96,27 +110,29 @@ export default function PatEditorPage() {
   const evaluationYear = Number(draft.year) >= 2000 && Number(draft.year) <= 2100 ? Number(draft.year) - 1 : '';
   return <>
     <Link className="back-link" to="/pat"><ArrowLeft size={17} />PAT</Link>
-    <div className="page-heading"><div><p className="eyebrow">DP-RG.01</p><h1>Programa Anual de Trabajo</h1></div><span className="status">{readonly ? 'Solo lectura' : 'Borrador'}</span></div>
+    <div className="page-heading"><div><p className="eyebrow">DP-RG.01</p><h1>Programa Anual de Trabajo</h1></div><span className="status">{record?.workflow_state || 'Borrador'}</span></div>
+    <Link className="back-link" to="/seguimiento">Entregas y revisión institucional</Link>
     <form onSubmit={save} className="pat-editor">
-      <div className="sheet-scroll" role="region" aria-label="Hoja de planeacion del PAT" tabIndex="0"><section className="pat-sheet">
-        <SheetHeader /><h2 className="sheet-title">PROGRAMA ANUAL DE TRABAJO POR AREA: PIDE Y CATEGORIAS CACEI / SEAES.</h2>
+      <div className="sheet-scroll" role="region" aria-label="Hoja de planeación del PAT" tabIndex="0"><section className="pat-sheet">
+        <SheetHeader /><h2 className="sheet-title">PROGRAMA ANUAL DE TRABAJO POR ÁREA: PIDE Y CATEGORÍAS CACEI / SEAES.</h2>
         <GeneralFields draft={draft} department={record?.department_name || user.department_name || 'Sin departamento asignado'} onChange={change} disabled={disabled} />
         <ActionTable actions={active} references={references} disabled={disabled} onChange={changeAction} onArchive={(action) => changeAction(action.key, { ...action, is_active: false })} />
         <p className="sheet-notes">N/E: No especificado en el PIDE / CACEI / SEAES<br />N/A: No aplica.</p>
         <NameFields draft={draft} onChange={change} disabled={disabled} />
       </section></div>
-      <div className="pat-section-heading">{!readonly && <button type="button" disabled={busy || draft.actions.length >= 200} onClick={() => change('actions', [...draft.actions, newAction()])}><Plus size={17} />Agregar accion</button>}</div>
+      <div className="pat-section-heading">{!readonly && <button type="button" disabled={busy || draft.actions.length >= 200} onClick={() => change('actions', [...draft.actions, newAction()])}><Plus size={17} />Agregar acción</button>}</div>
         {!!archived.length && <details className="pat-archived"><summary>Acciones archivadas ({archived.length})</summary>{archived.map((action) =>
-          <div key={action.key}><span>{action.number ? `Accion ${action.number}` : 'Accion nueva'}: {action.description || 'Sin descripcion'}</span>{!readonly && <button type="button" className="icon-button" title="Restaurar accion" aria-label="Restaurar accion" disabled={busy} onClick={() => changeAction(action.key, { ...action, is_active: true })}><RotateCcw size={17} /></button>}</div>)}</details>}
-      <div className="sheet-scroll" role="region" aria-label={`Hoja de evaluacion ${evaluationYear}`} tabIndex="0"><section className="pat-sheet">
+          <div key={action.key}><span>{action.number ? `Acción ${action.number}` : 'Acción nueva'}: {action.description || 'Sin descripción'}</span>{!readonly && <button type="button" className="icon-button" title="Restaurar acción" aria-label="Restaurar acción" disabled={busy} onClick={() => changeAction(action.key, { ...action, is_active: true })}><RotateCcw size={17} /></button>}</div>)}</details>}
+      <div className="sheet-scroll" role="region" aria-label={`Hoja de evaluación ${evaluationYear}`} tabIndex="0"><section className="pat-sheet">
         <SheetHeader /><GeneralFields draft={draft} department={record?.department_name || user.department_name || 'Sin departamento asignado'} repeated />
         <PatEvaluation draft={draft} onChange={change} disabled={disabled} />
       </section></div>
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="editor-footer pat-save"><span role="status" className={saved ? 'saved' : 'muted'}>{saved ? <><Check size={16} />Guardado</> : dirty ? 'Cambios sin guardar' : record ? `Version ${record.version}` : 'Nuevo borrador'}</span>
-        {conflict && <button type="button" onClick={() => { if (window.confirm('Se descartaran los cambios de esta pantalla. ¿Recargar el PAT del servidor?')) setRetry(retry + 1); }}><RefreshCw size={17} />Recargar version</button>}
-        {!readonly && <button className="primary" disabled={busy || conflict || (!dirty && !!record)}><Save size={17} />{busy ? 'Guardando...' : 'Guardar PAT'}</button>}
-        <button type="button" onClick={download} disabled={!record || dirty || busy || exporting || conflict} title={!record || dirty ? 'Guarda el PAT antes de descargar' : 'Descargar version guardada'}><Download size={17} />{exporting ? 'Generando PDF...' : 'Descargar PDF'}</button>
+      <div className="editor-footer pat-save"><span role="status" className={saved || submitted ? 'saved' : 'muted'}>{submitted ? <><Check size={16} />PAT enviado al jefe inmediato.</> : saved ? <><Check size={16} />Guardado</> : dirty ? 'Cambios sin guardar' : record ? `Versión ${record.version}` : 'Nuevo borrador'}</span>
+        {conflict && <button type="button" onClick={() => { if (window.confirm('Se descartarán los cambios de esta pantalla. ¿Recargar el PAT del servidor?')) setRetry(retry + 1); }}><RefreshCw size={17} />Recargar versión</button>}
+        {!readonly && <button className="primary" disabled={busy || conflict || (!dirty && !!record)}><Save size={17} />{busy && !sending ? 'Guardando...' : 'Guardar PAT'}</button>}
+        {!readonly && (!record || record.owner === user.id) && <button type="button" onClick={send} disabled={!record || dirty || busy || exporting || conflict} title={!record || dirty ? 'Guarda los cambios del PAT antes de enviarlo' : 'Enviar la versión guardada al jefe inmediato asignado'}><Send size={17} />{sending ? 'Enviando...' : 'Enviar al jefe inmediato'}</button>}
+        <button type="button" onClick={download} disabled={!record || dirty || busy || exporting || conflict} title={!record || dirty ? 'Guarda el PAT antes de descargar' : 'Descargar versión guardada'}><Download size={17} />{exporting ? 'Generando PDF...' : 'Descargar PDF'}</button>
       </div>
     </form>
   </>;

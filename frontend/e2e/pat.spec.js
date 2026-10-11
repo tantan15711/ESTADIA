@@ -4,12 +4,12 @@ import { test, expect } from '@playwright/test';
  * Flujo real del PAT en ambos viewports. Solo cuenta/base de desarrollo.
  * Conserva borradores sinteticos para inspeccion; no toca registros institucionales.
  */
-test('PAT persistent actions, previous year, archive and version conflict', async ({ page }, testInfo) => {
+test('PAT persistent actions, previous year, archive and versión conflict', async ({ page }, testInfo) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
   await page.getByLabel('Usuario', { exact: true }).fill(process.env.E2E_USERNAME || 'desarrollo');
-  await page.getByLabel('Contrasena', { exact: true }).fill(process.env.E2E_PASSWORD);
+  await page.getByLabel('Contraseña', { exact: true }).fill(process.env.E2E_PASSWORD);
   await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Crear un documento' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Abrir Informe Trimestral', exact: true })).toBeVisible();
@@ -18,10 +18,10 @@ test('PAT persistent actions, previous year, archive and version conflict', asyn
   const name = `E2E PAT ${testInfo.project.name} ${Date.now()}`;
   await page.getByLabel('Responsable', { exact: true }).fill(name);
   await page.getByLabel('Ejercicio del PAT').fill('2027');
-  await expect(page.getByRole('heading', { name: 'EVALUACION DEL PAT 2026' })).toBeVisible();
-  await page.getByRole('button', { name: 'Agregar accion', exact: true }).click();
-  const action = page.getByRole('row', { name: 'Accion 1', exact: true });
-  await action.getByLabel('Accion', { exact: true }).fill('Actividad sintetica de verificacion');
+  await expect(page.getByRole('heading', { name: 'EVALUACIÓN DEL PAT 2026' })).toBeVisible();
+  await page.getByRole('button', { name: 'Agregar acción', exact: true }).click();
+  const action = page.getByRole('row', { name: 'Acción 1', exact: true });
+  await action.getByLabel('Acción', { exact: true }).fill('Actividad sintetica de verificacion');
   await action.getByLabel('Unidad de medida').fill('Eventos');
   await action.getByLabel('Meta anual programada').fill('2.50');
   await action.getByLabel('Ene', { exact: true }).check();
@@ -43,9 +43,9 @@ test('PAT persistent actions, previous year, archive and version conflict', asyn
   const source = await (await page.request.get(`/api/v1/annual-plans/${id}/quarterly-source/?quarter=1`)).json();
   expect(source.actions).toHaveLength(1);
   expect(source.actions[0].id).toBe(first.actions[0].id);
-  await expect(page.getByRole('heading', { name: 'EVALUACION DEL PAT 2026', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'EVALUACIÓN DEL PAT 2026', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Agregar logro' }).click();
-  await page.getByLabel('Logro 1', { exact: true }).fill('Logro sintetico del ano anterior.');
+  await page.getByLabel('Logro 1', { exact: true }).fill('Logro sintetico del año anterior.');
   await page.getByLabel('Causas de metas no logradas en 2026').fill('Narrativa de prueba.');
   await page.getByRole('button', { name: 'Guardar PAT' }).click();
   await expect(page.getByText('Guardado', { exact: true })).toBeVisible();
@@ -56,11 +56,11 @@ test('PAT persistent actions, previous year, archive and version conflict', asyn
   expect(pdf.suggestedFilename()).toBe('PAT-2027.pdf');
   expect(await pdf.failure()).toBeNull();
   await page.screenshot({ path: testInfo.outputPath('pat-evaluacion.png'), fullPage: true });
-  await page.getByRole('button', { name: 'Archivar accion', exact: true }).click();
+  await page.getByRole('button', { name: 'Archivar acción', exact: true }).click();
   await page.getByRole('button', { name: 'Guardar PAT' }).click();
   await expect(page.getByText('Guardado', { exact: true })).toBeVisible();
   await page.getByText('Acciones archivadas (1)', { exact: true }).click();
-  await page.getByRole('button', { name: 'Restaurar accion', exact: true }).click();
+  await page.getByRole('button', { name: 'Restaurar acción', exact: true }).click();
   await page.getByRole('button', { name: 'Guardar PAT' }).click();
   await expect(page.getByText('Guardado', { exact: true })).toBeVisible();
   const current = await (await page.request.get(`/api/v1/annual-plans/${id}/`)).json();
@@ -71,13 +71,13 @@ test('PAT persistent actions, previous year, archive and version conflict', asyn
     headers: { 'X-CSRFToken': csrf_token }, data: { version: current.version, affiliation: 'Cambio concurrente' },
   });
   expect(other.status()).toBe(200);
-  await page.getByRole('textbox', { name: 'Accion', exact: true }).fill('Captura local que debe conservarse');
+  await page.getByRole('textbox', { name: 'Acción', exact: true }).fill('Captura local que debe conservarse');
   await page.getByRole('button', { name: 'Guardar PAT' }).click();
-  await expect(page.getByRole('alert')).toContainText('Otra sesion');
-  await expect(page.getByRole('textbox', { name: 'Accion', exact: true })).toHaveValue('Captura local que debe conservarse');
+  await expect(page.getByRole('alert')).toContainText('Otra sesión');
+  await expect(page.getByRole('textbox', { name: 'Acción', exact: true })).toHaveValue('Captura local que debe conservarse');
   await expect(page.getByRole('button', { name: 'Guardar PAT' })).toBeDisabled();
   page.once('dialog', (dialog) => dialog.accept());
-  await page.getByRole('button', { name: 'Recargar version' }).click();
-  await expect(page.getByLabel('Area de adscripcion')).toHaveValue('Cambio concurrente');
+  await page.getByRole('button', { name: 'Recargar versión' }).click();
+  await expect(page.getByLabel('Área de adscripción')).toHaveValue('Cambio concurrente');
   expect(errors).toEqual([]);
 });

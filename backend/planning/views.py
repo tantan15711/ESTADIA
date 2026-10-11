@@ -1,7 +1,7 @@
 """API PAT y precargas futuras, protegidas por el mismo ambito que los borradores.
 
-No hay endpoints de enviar, aprobar o firmar. PDF exporta el borrador guardado.
-La jerarquia elabora -> jefe inmediato -> Planeacion se implementara despues.
+El editor puede enviar el PAT guardado; la revisión reutiliza oversight.
+PDF exporta la versión guardada. No hay firma electrónica.
 """
 
 from django.shortcuts import get_object_or_404
@@ -15,7 +15,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from forms_app.permissions import RecordPermission, visible_records
 from .models import AlignmentReference, AnnualPlan, PlannedAction
-from .serializers import AlignmentSerializer, AnnualPlanSerializer, QuarterlySourceSerializer, PriorYearSerializer
+from .serializers import AlignmentSerializer, AnnualPlanSerializer, QuarterlySourceSerializer, PriorYearSerializer, SubmitPlanSerializer
 from .services import create_plan, update_plan
 from .pdf import render_pat
 from .renderers import PDFRenderer
@@ -27,7 +27,7 @@ def parse_integer(value, name, lower, upper):
     try:
         result = int(value)
     except (ValueError, TypeError):
-        raise serializers.ValidationError({name: 'Se requiere un numero entero.'})
+        raise serializers.ValidationError({name: 'Se requiere un número entero.'})
     if not lower <= result <= upper:
         raise serializers.ValidationError({name: f'Usa un valor entre {lower} y {upper}.'})
     return result
@@ -74,6 +74,17 @@ class AnnualPlanViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
 
     def perform_update(self, serializer):
         serializer.instance = update_plan(serializer.instance, serializer.validated_data, self.request.user)
+
+    @extend_schema(request=SubmitPlanSerializer, responses=AnnualPlanSerializer)
+    @action(detail=True, methods=['post'])
+    def submit(self, request, pk=None):
+        """Envía la versión visible al jefe asignado, sin guardar cambios implícitos."""
+        from oversight.services import submit_saved_plan
+        plan = self.get_object()
+        data = SubmitPlanSerializer(data=request.data)
+        data.is_valid(raise_exception=True)
+        updated = submit_saved_plan(plan, request.user, data.validated_data['version'])
+        return Response(self.get_serializer(updated).data)
 
     @extend_schema(responses={(200, 'application/pdf'): bytes}, parameters=[OpenApiParameter('version', int, required=True)])
     @action(detail=True, methods=['get'], url_path='pdf', renderer_classes=[JSONRenderer, PDFRenderer])
@@ -131,7 +142,7 @@ class AnnualPlanViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
             try:
                 plan_id = serializers.UUIDField().run_validation(plan_id)
             except serializers.ValidationError:
-                raise serializers.ValidationError({'plan': 'UUID de PAT no valido.'})
+                raise serializers.ValidationError({'plan': 'UUID de PAT no válido.'})
             plan = get_object_or_404(self.get_queryset(), pk=plan_id)
             owner, department = plan.owner, plan.department
         plans = self.get_queryset().filter(owner=owner, department=department, year=year - 1)

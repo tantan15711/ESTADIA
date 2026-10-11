@@ -9,10 +9,14 @@ class UserSerializer(serializers.ModelSerializer):
 
     department_name = serializers.CharField(source='department.name', read_only=True, default=None)
     role_label = serializers.CharField(source='get_role_display', read_only=True)
+    immediate_supervisor = serializers.PrimaryKeyRelatedField(read_only=True)
+    immediate_supervisor_name = serializers.CharField(source='immediate_supervisor.username', read_only=True, default=None)
 
     class Meta:
         model = User
-        fields = ['id', 'username', 'first_name', 'last_name', 'role', 'role_label', 'department', 'department_name']
+        fields = ['id', 'username', 'first_name', 'last_name', 'role', 'role_label', 'department', 'department_name', 'is_superuser', 'planning_access',
+                  'report_submission_enabled', 'report_access_version', 'report_access_reason', 'report_access_changed_at',
+                  'immediate_supervisor', 'immediate_supervisor_name']
 
 
 class LoginSerializer(serializers.Serializer):

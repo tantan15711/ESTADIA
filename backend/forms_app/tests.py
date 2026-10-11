@@ -19,8 +19,8 @@ class DraftTests(TestCase):
     def setUpTestData(cls):
         """Prepara dos departamentos, perfiles y un borrador de referencia."""
         call_command('seed_catalogs', verbosity=0)
-        cls.department = Department.objects.get(name='Planeacion Educativa')
-        cls.other_department = Department.objects.create(name='Otra area')
+        cls.department = Department.objects.get(name='Planeación Educativa')
+        cls.other_department = Department.objects.create(name='Otra área')
         cls.owner = User.objects.create_user('worker', department=cls.department)
         cls.colleague = User.objects.create_user('colleague', department=cls.department)
         cls.director = User.objects.create_user('director', department=cls.department, role='director')
@@ -38,7 +38,7 @@ class DraftTests(TestCase):
     def payload(self, **extra):
         """Construye una captura valida y permite sustituir campos para casos negativos."""
         return {'form': 'informe-trimestral', 'title': 'Captura de prueba', 'year': 2026, 'period': 2,
-                'data': {'area_trabajo': 'Planeacion'}, **extra}
+                'data': {'area_trabajo': 'Planeación'}, **extra}
 
     def test_anonymous_cannot_read_catalog_or_drafts(self):
         self.client.force_authenticate(None)
@@ -51,7 +51,7 @@ class DraftTests(TestCase):
         saved = Record.objects.get(pk=response.data['id'])
         self.assertEqual(saved.owner, self.owner)
         self.assertEqual(saved.department, self.department)
-        self.assertEqual(saved.data['area_trabajo'], 'Planeacion')
+        self.assertEqual(saved.data['area_trabajo'], 'Planeación')
         self.assertEqual(AuditEvent.objects.filter(record=saved, action='created').count(), 1)
         another_session = APIClient()
         another_session.force_authenticate(self.owner)
@@ -105,7 +105,7 @@ class DraftTests(TestCase):
         self.assertEqual(self.record.events.count(), 1)
 
     def test_patch_requires_version(self):
-        self.assertEqual(self.client.patch(self.url, {'title': 'No version'}, format='json').status_code, 400)
+        self.assertEqual(self.client.patch(self.url, {'title': 'No versión'}, format='json').status_code, 400)
 
     def test_rejects_invalid_calendar_and_year(self):
         for extra in [{'period': 5}, {'year': 1999}, {'form': 'capacitacion-anual', 'period': 2},

@@ -9,7 +9,7 @@
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
     "test:e2e": "playwright test",
-    "test:unit": "node --test src/features/pat/model.test.js"
+    "test:unit": "node --test src/features/pat/model.test.js src/features/seguimiento/summary.test.js src/i18n/es.test.js"
   },
   "dependencies": {
     "react": "^19.2.0",

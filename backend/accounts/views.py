@@ -15,7 +15,7 @@ from .serializers import AuthResponseSerializer, CsrfSerializer, HealthSerialize
 
 def csrf_failure(request, reason=''):
     """Devuelve el fallo del middleware como JSON sin revelar su motivo interno."""
-    return JsonResponse({'detail': 'La sesion de seguridad expiro. Recarga e intenta de nuevo.'}, status=403)
+    return JsonResponse({'detail': 'La sesión de seguridad expiró. Recarga e intenta de nuevo.'}, status=403)
 
 
 class HealthView(APIView):
@@ -56,7 +56,7 @@ class LoginView(APIView):
         serializer.is_valid(raise_exception=True)
         user = authenticate(request=request, **serializer.validated_data)
         if user is None:
-            return Response({'detail': 'Usuario o contrasena incorrectos.'}, status=400)
+            return Response({'detail': 'Usuario o contraseña incorrectos.'}, status=400)
         login(request, user)
         return Response({'user': UserSerializer(user).data, 'csrf_token': get_token(request)})
 

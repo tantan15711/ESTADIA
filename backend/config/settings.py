@@ -22,7 +22,7 @@ ALLOWED_HOSTS = env.list('DJANGO_ALLOWED_HOSTS', default=['localhost', '127.0.0.
 INSTALLED_APPS = [
     'django.contrib.admin', 'django.contrib.auth', 'django.contrib.contenttypes',
     'django.contrib.sessions', 'django.contrib.messages', 'django.contrib.staticfiles',
-    'rest_framework', 'drf_spectacular', 'accounts', 'forms_app', 'planning',
+    'rest_framework', 'drf_spectacular', 'accounts', 'forms_app', 'planning', 'oversight',
 ]
 MIDDLEWARE = [
     # Sesiones deben preceder a autenticacion; WhiteNoise sirve staticfiles recolectados.
@@ -52,9 +52,9 @@ AUTH_USER_MODEL = 'accounts.User'
 # El admin y create_dev_user aplican estos validadores al establecer contrasenas.
 AUTH_PASSWORD_VALIDATORS = [
     {'NAME': 'django.contrib.auth.password_validation.UserAttributeSimilarityValidator'},
-    {'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator', 'OPTIONS': {'min_length': 12}},
+    {'NAME': 'accounts.validators.SpanishMinimumLengthValidator', 'OPTIONS': {'min_length': 6}},
     {'NAME': 'django.contrib.auth.password_validation.CommonPasswordValidator'},
-    {'NAME': 'django.contrib.auth.password_validation.NumericPasswordValidator'},
+    {'NAME': 'accounts.validators.LetterAndNumberValidator'},
 ]
 LANGUAGE_CODE = 'es-mx'
 TIME_ZONE = 'America/Mexico_City'

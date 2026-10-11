@@ -3,30 +3,30 @@ import { MONTHS } from './model';
 
 /** Controles en el orden DP-RG.01. En movil solo la hoja se desplaza horizontalmente. */
 export function SheetHeader() {
-  return <header className="sheet-header"><img src="/uptap-logo.png" alt="Universidad Politecnica de Tapachula" /><div><small>Registro</small>Programa Anual de Trabajo (PAT)</div></header>;
+  return <header className="sheet-header"><img src="/uptap-logo.png" alt="Universidad Politécnica de Tapachula" /><div><small>Registro</small>Programa Anual de Trabajo (PAT)</div></header>;
 }
 
 export function GeneralFields({ draft, department, onChange, disabled, repeated = false }) {
-  if (repeated) return <div className="sheet-general repeated"><div><span>Responsable:</span><strong>{draft.responsible_name}</strong><span>Area/Departamento:</span><strong>{department}</strong></div><div><span>Area de adscripcion:</span><strong>{draft.affiliation}</strong><span>Programa de Trabajo:</span><strong>{draft.year}</strong></div></div>;
+  if (repeated) return <div className="sheet-general repeated"><div><span>Responsable:</span><strong>{draft.responsible_name}</strong><span>Área/Departamento:</span><strong>{department}</strong></div><div><span>Área de adscripción:</span><strong>{draft.affiliation}</strong><span>Programa de Trabajo:</span><strong>{draft.year}</strong></div></div>;
   return <fieldset disabled={disabled} className="sheet-general"><legend className="sr-only">Datos generales</legend><div>
     <label htmlFor="pat-responsible">Responsable:</label><input id="pat-responsible" aria-label="Responsable" value={draft.responsible_name} onChange={(e) => onChange('responsible_name', e.target.value)} maxLength={150} />
-    <label htmlFor="pat-department">Area/Departamento:</label><input id="pat-department" value={department} readOnly />
+    <label htmlFor="pat-department">Área/Departamento:</label><input id="pat-department" value={department} readOnly />
   </div><div>
-    <label htmlFor="pat-affiliation">Area de adscripcion:</label><input id="pat-affiliation" value={draft.affiliation} onChange={(e) => onChange('affiliation', e.target.value)} maxLength={150} />
+    <label htmlFor="pat-affiliation">Área de adscripción:</label><input id="pat-affiliation" value={draft.affiliation} onChange={(e) => onChange('affiliation', e.target.value)} maxLength={150} />
     <label htmlFor="pat-year">Programa de Trabajo:</label><input id="pat-year" aria-label="Ejercicio del PAT" type="number" min="2000" max="2100" required value={draft.year} onChange={(e) => onChange('year', e.target.value)} />
   </div></fieldset>;
 }
 
 export function ActionTable({ actions, references, disabled, onChange, onArchive }) {
   return <table className="sheet-actions"><colgroup><col className="alignment-col" span="3" /><col className="action-col" /><col className="month-col" span="12" /><col className="unit-col" /><col className="quantity-col" /><col className="progress-col" /></colgroup><thead>
-    <tr><th rowSpan="2">EJE / ESTRATEGIA PIDE</th><th rowSpan="2">CAT / IND DE CAT CACEI</th><th rowSpan="2">AMBITO / INDICADOR / CRITERIO SEAES</th><th rowSpan="2">ACCIONES</th><th colSpan="12">CALENDARIO / MESES</th><th colSpan="2">META</th><th>AVANCE</th></tr>
+    <tr><th rowSpan="2">EJE / ESTRATEGIA PIDE</th><th rowSpan="2">CAT / IND DE CAT CACEI</th><th rowSpan="2">ÁMBITO / INDICADOR / CRITERIO SEAES</th><th rowSpan="2">ACCIONES</th><th colSpan="12">CALENDARIO / MESES</th><th colSpan="2">META</th><th>AVANCE</th></tr>
     <tr>{MONTHS.map((m) => <th key={m} title={m}>{m[0]}</th>)}<th>Unidad de medida</th><th>Programado / Realizado</th><th>Porcentaje de cumplimiento</th></tr>
-  </thead><tbody>{actions.map((a, index) => <tr key={a.key} aria-label={`Accion ${a.number || index + 1}`}>
-    {['pide', 'cacei', 'seaes'].map((key) => <td key={key}><select aria-label={`${key.toUpperCase()} accion ${index + 1}`} disabled={disabled} value={a[key]} onChange={(e) => onChange(a.key, { ...a, [key]: e.target.value })}>
+  </thead><tbody>{actions.map((a, index) => <tr key={a.key} aria-label={`Acción ${a.number || index + 1}`}>
+    {['pide', 'cacei', 'seaes'].map((key) => <td key={key}><select aria-label={`${key.toUpperCase()} acción ${index + 1}`} disabled={disabled} value={a[key]} onChange={(e) => onChange(a.key, { ...a, [key]: e.target.value })}>
       <option value="">---</option>{references.filter((r) => r.framework === key.toUpperCase() && (r.is_active || r.id === a[key])).map((r) => <option key={r.id} value={r.id} disabled={!r.is_active} title={`${r.label} (${r.edition})`}>{r.code}</option>)}
     </select></td>)}
-    <td><textarea aria-label="Accion" value={a.description} maxLength={5000} rows={5} disabled={disabled} onChange={(e) => onChange(a.key, { ...a, description: e.target.value })} />{!disabled && <button type="button" className="icon-button sheet-archive" title="Archivar accion" aria-label="Archivar accion" onClick={() => onArchive(a)}><Archive size={15} /></button>}</td>
-    {MONTHS.map((m, i) => <td key={m} className={a.months.includes(i + 1) ? 'scheduled' : ''}><input type="checkbox" aria-label={m} title={`${m}: accion ${a.number || index + 1}`} checked={a.months.includes(i + 1)} disabled={disabled} onChange={() => onChange(a.key, { ...a, months: a.months.includes(i + 1) ? a.months.filter((v) => v !== i + 1) : [...a.months, i + 1].sort((x, y) => x - y) })} /></td>)}
+    <td><textarea aria-label="Acción" value={a.description} maxLength={5000} rows={5} disabled={disabled} onChange={(e) => onChange(a.key, { ...a, description: e.target.value })} />{!disabled && <button type="button" className="icon-button sheet-archive" title="Archivar acción" aria-label="Archivar acción" onClick={() => onArchive(a)}><Archive size={15} /></button>}</td>
+    {MONTHS.map((m, i) => <td key={m} className={a.months.includes(i + 1) ? 'scheduled' : ''}><input type="checkbox" aria-label={m} title={`${m}: acción ${a.number || index + 1}`} checked={a.months.includes(i + 1)} disabled={disabled} onChange={() => onChange(a.key, { ...a, months: a.months.includes(i + 1) ? a.months.filter((v) => v !== i + 1) : [...a.months, i + 1].sort((x, y) => x - y) })} /></td>)}
     <td><textarea aria-label="Unidad de medida" value={a.unit} maxLength={150} disabled={disabled} onChange={(e) => onChange(a.key, { ...a, unit: e.target.value })} /></td>
     <td><input aria-label="Meta anual programada" type="number" min="0" max="9999999999.99" step="0.01" value={a.planned_quantity} disabled={disabled} onChange={(e) => onChange(a.key, { ...a, planned_quantity: e.target.value })} /><div className="sheet-unavailable" title="Realizado: sin seguimiento registrado">Sin dato</div></td>
     <td className="sheet-unavailable" title="Cumplimiento: sin seguimiento registrado">Sin dato</td>
@@ -37,6 +37,6 @@ export function NameFields({ draft, disabled, onChange }) {
   const input = (key, label) => <input aria-label={label} placeholder={label} maxLength={150} disabled={disabled} value={draft[key] || ''} onChange={(e) => onChange(key, e.target.value)} />;
   return <div className="sheet-names"><div><span>{draft.responsible_name || 'Nombre completo'}</span>{input('responsible_position', 'Cargo del responsable')}<span>Responsable</span></div>
     <div>{input('supervisor_name', 'Nombre del jefe inmediato')}{input('supervisor_position', 'Cargo del jefe inmediato')}<span>Vo.Bo. Jefe o Jefa Inmediato Superior</span></div>
-    <div>{input('planning_director_name', 'Nombre del titular de Planeacion')}<span>Titular de la Direccion de Planeacion</span></div>
+    <div>{input('planning_director_name', 'Nombre del titular de Planeación')}<span>Titular de la Dirección de Planeación</span></div>
   </div>;
 }

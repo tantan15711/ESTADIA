@@ -2,6 +2,8 @@
  * Transporte unico de la API: JSON, cookies del mismo origen y CSRF en memoria.
  * Nunca reintenta escrituras automaticamente ni guarda credenciales en localStorage.
  */
+import { fieldLabel } from '../i18n/es';
+
 const BASE = '/api/v1';
 let csrfToken = null;
 
@@ -9,7 +11,7 @@ let csrfToken = null;
 export class ApiError extends Error {
   constructor(status, details) {
     const flatten = (value) => typeof value === 'string' ? value : Array.isArray(value)
-      ? value.map(flatten).join(' ') : Object.entries(value || {}).map(([key, val]) => `${key}: ${flatten(val)}`).join(' ');
+      ? value.map(flatten).join(' ') : Object.entries(value || {}).map(([key, val]) => `${fieldLabel(key)}: ${flatten(val)}`).join(' ');
     super(details?.detail || flatten(details) || 'No se pudo completar la solicitud.');
     this.status = status;
     this.details = details;
@@ -42,14 +44,14 @@ export async function request(path, { method = 'GET', body, signal } = {}) {
     });
   } catch (error) {
     if (error.name === 'AbortError') throw error;
-    throw new ApiError(0, { detail: 'No hay conexion con el servidor. Tus cambios siguen en pantalla.' });
+    throw new ApiError(0, { detail: 'No hay conexión con el servidor. Tus cambios siguen en pantalla.' });
   }
   const contentType = response.headers.get('content-type') || '';
   const data = response.status === 204 ? null : contentType.includes('application/json') ? await response.json() : null;
   if (!response.ok) {
     // Preparar un nuevo token para el proximo intento manual, sin repetir el POST/PATCH.
     if (response.status === 403) csrfToken = null;
-    throw new ApiError(response.status, data || { detail: 'El servidor no esta disponible. Intenta de nuevo.' });
+    throw new ApiError(response.status, data || { detail: 'El servidor no está disponible. Intenta de nuevo.' });
   }
   // Django rota el token al iniciar sesion: reemplazar tambien la copia en memoria.
   if (data?.csrf_token) csrfToken = data.csrf_token;
@@ -79,7 +81,7 @@ export const patApi = {
       const data = await response.json().catch(() => ({ detail: 'No se pudo generar el PDF.' }));
       throw new ApiError(response.status, data);
     }
-    if (!response.headers.get('content-type')?.includes('application/pdf')) throw new Error('El servidor no devolvio un PDF.');
+    if (!response.headers.get('content-type')?.includes('application/pdf')) throw new Error('El servidor no devolvió un PDF.');
     const url = URL.createObjectURL(await response.blob());
     const link = document.createElement('a');
     link.href = url; link.download = `PAT-${year}.pdf`; document.body.appendChild(link); link.click(); link.remove();
@@ -90,6 +92,8 @@ export const patApi = {
   get: (id) => request(`/annual-plans/${id}/`),
   create: (data) => request('/annual-plans/', { method: 'POST', body: data }),
   update: (id, data) => request(`/annual-plans/${id}/`, { method: 'PATCH', body: data }),
+  // Django vincula la obligación asignada y envía la versión exacta de forma atómica.
+  submit: (id, version) => request(`/annual-plans/${id}/submit/`, { method: 'POST', body: { version } }),
   priorYear: (year, plan) => request(`/annual-plans/prior-year/?${new URLSearchParams({ year, ...(plan ? { plan } : {}) })}`),
   quarterlySource: (id, quarter) => request(`/annual-plans/${id}/quarterly-source/?quarter=${quarter}`),
 };

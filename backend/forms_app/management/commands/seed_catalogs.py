@@ -15,7 +15,7 @@ class Command(BaseCommand):
     @transaction.atomic
     def handle(self, *args, **options):
         """Usa get_or_create para preservar datos incluso al ejecutar varias veces."""
-        Department.objects.get_or_create(name='Planeacion Educativa')
+        Department.objects.get_or_create(name='Planeación Educativa')
         for definition in FORM_DEFINITIONS:
             code, defaults = definition['code'], {k: v for k, v in definition.items() if k != 'code'}
             _, created = FormDefinition.objects.get_or_create(code=code, defaults=defaults)

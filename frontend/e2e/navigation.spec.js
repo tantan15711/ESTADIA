@@ -1,12 +1,12 @@
 import { test, expect } from '@playwright/test';
 
 // Regresion de la separacion de modulos: no crea, cambia ni elimina documentos.
-test('navegacion de modulos y catalogo institucional', async ({ page }, testInfo) => {
+test('navegación de módulos y catálogo institucional', async ({ page }, testInfo) => {
   const errors = [];
   page.on('pageerror', (error) => errors.push(error.message));
   await page.goto('/');
   await page.getByLabel('Usuario', { exact: true }).fill(process.env.E2E_USERNAME || 'desarrollo');
-  await page.getByLabel('Contrasena', { exact: true }).fill(process.env.E2E_PASSWORD);
+  await page.getByLabel('Contraseña', { exact: true }).fill(process.env.E2E_PASSWORD);
   await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Crear un documento' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Nuevo PAT', exact: true })).toBeVisible();
@@ -24,7 +24,7 @@ test('navegacion de modulos y catalogo institucional', async ({ page }, testInfo
   await page.goto('/formatos/informe-trimestral/nuevo');
   await expect(page).toHaveURL(/\/informe-trimestral$/);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
-  await page.getByRole('button', { name: 'Cerrar sesion' }).click();
+  await page.getByRole('button', { name: 'Cerrar sesión' }).click();
   await expect(page.getByRole('button', { name: 'Ingresar', exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });

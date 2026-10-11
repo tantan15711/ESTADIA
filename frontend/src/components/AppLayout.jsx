@@ -11,23 +11,24 @@ export default function AppLayout() {
   const navigate = useNavigate();
   async function signOut() {
     // Consultar el estado del editor antes de invalidar la sesion del servidor.
-    if (hasUnsavedChanges && !window.confirm('Hay cambios sin guardar. ¿Cerrar sesion?')) return;
+    if (hasUnsavedChanges && !window.confirm('Hay cambios sin guardar. ¿Cerrar sesión?')) return;
     setBusy(true);
     try { await logout(); navigate('/'); } catch (e) { setError(e.message); } finally { setBusy(false); }
   }
   return <div className="app-shell">
     <header className="topbar">
-      <NavLink className="brand" to="/" aria-label="SGOE inicio"><img src="/uptap-logo.png" alt="Universidad Politecnica de Tapachula" /><span>SGOE<small>Planeacion Educativa</small></span></NavLink>
-      <div className="account"><span>{user.first_name || user.username}<small>{user.role_label}</small></span><button className="icon-button" onClick={signOut} disabled={busy} aria-label="Cerrar sesion" title="Cerrar sesion"><LogOut size={19} /></button></div>
+      <NavLink className="brand" to="/" aria-label="SGOE inicio"><img src="/uptap-logo.png" alt="Universidad Politécnica de Tapachula" /><span>SGOE<small>Planeación Educativa</small></span></NavLink>
+      <div className="account"><span>{user.first_name || user.username}<small>{user.role_label}</small></span><button className="icon-button" onClick={signOut} disabled={busy} aria-label="Cerrar sesión" title="Cerrar sesión"><LogOut size={19} /></button></div>
     </header>
-    <nav className="main-nav" aria-label="Navegacion principal">
+    <nav className="main-nav" aria-label="Navegación principal">
       <NavLink end to="/"><LayoutDashboard size={18} />Inicio</NavLink>
       <NavLink to="/pat"><FileText size={18} />PAT</NavLink>
       <NavLink to="/informe-trimestral"><FileText size={18} />Informe Trimestral</NavLink>
+      <NavLink to="/seguimiento"><LayoutDashboard size={18} />{user.is_superuser || user.planning_access ? 'Planeación' : 'Entregas'}</NavLink>
       <NavLink to="/registros"><FolderOpen size={18} />Mis documentos</NavLink>
       <span className="department">{user.department_name || 'Sin departamento asignado'}</span>
     </nav>
     <main>{error && <p className="error" role="alert">{error}</p>}<Outlet /></main>
-    <footer className="app-footer">Universidad Politecnica de Tapachula<span>SGOE · Desarrollo</span></footer>
+    <footer className="app-footer">Universidad Politécnica de Tapachula<span>SGOE · Desarrollo</span></footer>
   </div>;
 }

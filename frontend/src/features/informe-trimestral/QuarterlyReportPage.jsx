@@ -1,32 +1,56 @@
-import { Link } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
-import { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, Send } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { formsApi, recordsApi } from '../../api/client';
 import './informe-trimestral.css';
 
+/** Formulario aportado por el equipo. El borrador persiste únicamente área,
+ * actividades y periodo mediante recordsApi; el envío y los adjuntos siguen
+ * pendientes de integración. No sustituye el flujo de revisión en seguimiento/.
+ */
 export default function QuarterlyReportPage() {
+  const { id } = useParams();
+  const navigate = useNavigate();
   const [actividadDestacada, setActividadDestacada] = useState('');
   const [anio, setAnio] = useState('2026');
   const [trimestre, setTrimestre] = useState('');
+  const [area, setArea] = useState('');
+  const [actividades, setActividades] = useState('');
   const [formDefinition, setFormDefinition] = useState(null);
-  const [recordId, setRecordId] = useState(null);
-  const [recordVersion, setRecordVersion] = useState(null);
+  const [record, setRecord] = useState(null);
+  const [loadingRecord, setLoadingRecord] = useState(Boolean(id));
+  const [loadError, setLoadError] = useState('');
   const [guardando, setGuardando] = useState(false);
+
+  useEffect(() => {
+    if (!id) {
+      setRecord(null);
+      setAnio('2026'); setTrimestre(''); setArea(''); setActividades('');
+      setLoadingRecord(false); setLoadError('');
+      return;
+    }
+    let active = true;
+    setLoadingRecord(true); setLoadError(''); setRecord(null);
+    recordsApi.get(id).then((saved) => {
+      if (!active) return;
+      if (saved.form !== 'informe-trimestral') throw new Error('El registro no es un Informe Trimestral.');
+      setRecord(saved);
+      setAnio(String(saved.year)); setTrimestre(String(saved.period));
+      setArea(saved.data.area_trabajo || '');
+      setActividades(saved.data.descripcion_actividades || '');
+      setActividadDestacada('');
+    }).catch((error) => { if (active) setLoadError(error.message); })
+      .finally(() => { if (active) setLoadingRecord(false); });
+    return () => { active = false; };
+  }, [id]);
+
+  const readonly = Boolean(record && !record.can_edit);
   const guardarBorrador = async () => {
+  if (guardando || loadingRecord || readonly || loadError) return;
   if (!trimestre) {
     alert('Selecciona un trimestre antes de guardar.');
     return;
   }
-
-  const formulario = document.querySelector('.informe-trimestral');
-
-  const area = formulario.querySelector(
-    'section:nth-of-type(1) input[type="text"]'
-  )?.value || '';
-
-  const actividades = formulario.querySelector(
-    'section:nth-of-type(3) textarea'
-  )?.value || '';
 
   if (!area.trim()) {
     alert('Completa el área antes de guardar.');
@@ -55,23 +79,24 @@ export default function QuarterlyReportPage() {
     }
 
     const data = {
+      ...(record?.data || {}),
       area_trabajo: area.trim(),
       descripcion_actividades: actividades.trim(),
-      observaciones: '',
+      observaciones: record?.data.observaciones || '',
     };
 
-   let record;
+   let savedRecord;
 
-if (recordId) {
-  record = await recordsApi.update(recordId, {
+if (id) {
+  savedRecord = await recordsApi.update(id, {
     title: `Informe Trimestral - ${anio} - T${trimestre}`,
     year: Number(anio),
     period: Number(trimestre),
     data,
-    version: recordVersion,
+    version: record.version,
   });
 } else {
-  record = await recordsApi.create({
+  savedRecord = await recordsApi.create({
     form: form.code,
     title: `Informe Trimestral - ${anio} - T${trimestre}`,
     year: Number(anio),
@@ -79,46 +104,21 @@ if (recordId) {
     data,
   });
  }
-    setRecordId(record.id);
-    setRecordVersion(record.version);
+    setRecord(savedRecord);
+    if (!id) navigate(`/informe-trimestral/${savedRecord.id}`, { replace: true });
 
-    alert('Borrador guardado correctamente.');
+    alert('Borrador guardado. Solo se conservan el periodo, el área y las actividades realizadas.');
   } catch (error) {
     alert(error.message || 'No se pudo guardar el borrador.');
   } finally {
     setGuardando(false);
   }
   };
-const enviarInforme = () => {
-  const formulario = document.querySelector(
-    '.informe-trimestral'
-  );
-
-  const obligatorios = formulario.querySelectorAll(
-    '[required]'
-  );
-
-  const faltantes = Array.from(obligatorios).filter((campo) => {
-    if (campo.type === 'radio') {
-      return !formulario.querySelector(
-        `input[name="${campo.name}"]:checked`
-      );
-    }
-
-    return !campo.value.trim();
-  });
-
-  if (faltantes.length > 0) {
-    alert('Completa todos los campos obligatorios antes de enviar.');
-    faltantes[0].focus();
-    return;
-  }
-
-  alert('Validación completada. Falta conectar el envío con el servidor.');
-};
+  if (loadingRecord) return <p role="status">Cargando informe...</p>;
+  if (loadError) return <><p className="error" role="alert">{loadError}</p><Link to="/informe-trimestral/guardados">Volver a informes guardados</Link></>;
   return (
     <div className="informe-trimestral">
-      
+
       <Link className="back-link" to="/">
         <ArrowLeft size={17} />
         Volver al inicio
@@ -130,8 +130,13 @@ const enviarInforme = () => {
           <h1>Informe Trimestral</h1>
         </div>
 
-        <span className="status">Pendiente</span>
+        <div className="informe-heading-actions"><span className="status">{record ? 'Borrador' : 'Nuevo'}</span><Link to="/informe-trimestral/guardados">Ver informes guardados</Link><Link to="/informe-trimestral/entregas">Entregas y revisiones</Link></div>
       </div>
+
+      {record && <p className="informe-record-meta">Guardado por {record.owner_name} · {record.department_name} · {readonly ? 'Solo lectura' : `Versión ${record.version}`}</p>}
+      <p className="informe-save-note">Actualmente se guardan el año, trimestre, área y actividades realizadas. Los demás campos y archivos de esta pantalla no se recuperan al volver a abrir el informe.</p>
+
+      <fieldset className="informe-fields" disabled={readonly}>
 
       <section>
         <h2>1. Periodo</h2>
@@ -162,7 +167,7 @@ const enviarInforme = () => {
 
         <label>
           Área
-          <input type="text" placeholder="Nombre del área" />
+          <input type="text" placeholder="Nombre del área" value={area} onChange={(event) => setArea(event.target.value)} />
         </label>
 
         <label>
@@ -203,7 +208,7 @@ const enviarInforme = () => {
 
         <label>
           Actividades realizadas
-          <textarea placeholder="Describe las actividades realizadas" />
+          <textarea placeholder="Describe las actividades realizadas" value={actividades} onChange={(event) => setActividades(event.target.value)} />
         </label>
 
         <label>
@@ -372,15 +377,14 @@ const enviarInforme = () => {
           Revisa la información antes de guardar o enviar el informe.
         </p>
 
-        
-      <button type="button" onClick={guardarBorrador} disabled={guardando}>
+
+      <button type="button" onClick={guardarBorrador} disabled={guardando || readonly}>
         {guardando ? 'Guardando...' : 'Guardar borrador'}
         </button>
 
-      <button type="button" onClick={enviarInforme}>
-       Enviar informe
-      </button>
+      <Link className="primary" to="/informe-trimestral/entregas"><Send size={17} />Preparar envío institucional</Link>
       </section>
+      </fieldset>
     </div>
   );
 }

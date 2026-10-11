@@ -9,14 +9,16 @@ from django.db import models
 class FormDefinition(models.Model):
     """Contrato JSON vigente de un formato, identificado por un codigo estable."""
 
-    code = models.SlugField(primary_key=True, max_length=60)
-    name = models.CharField(max_length=150)
-    periods_per_year = models.PositiveSmallIntegerField(default=1)
-    schema_version = models.PositiveIntegerField(default=1)
-    data_schema = models.JSONField(default=dict)
-    is_active = models.BooleanField(default=True)
+    code = models.SlugField('Código', primary_key=True, max_length=60)
+    name = models.CharField('Nombre', max_length=150)
+    periods_per_year = models.PositiveSmallIntegerField('Periodos por año', default=1)
+    schema_version = models.PositiveIntegerField('Versión del esquema', default=1)
+    data_schema = models.JSONField('Esquema de datos', default=dict)
+    is_active = models.BooleanField('Activo', default=True)
 
     class Meta:
+        verbose_name = 'formato'
+        verbose_name_plural = 'formatos'
         ordering = ['name']
 
     def __str__(self):
@@ -31,21 +33,23 @@ class Record(models.Model):
     Las relaciones PROTECT evitan eliminar catalogos o cuentas referenciados.
     """
 
-    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    form = models.ForeignKey(FormDefinition, on_delete=models.PROTECT)
-    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
-    department = models.ForeignKey('accounts.Department', on_delete=models.PROTECT)
-    title = models.CharField(max_length=180)
-    year = models.PositiveSmallIntegerField(validators=[MinValueValidator(2000), MaxValueValidator(2100)])
-    period = models.PositiveSmallIntegerField(validators=[MinValueValidator(1), MaxValueValidator(4)])
-    status = models.CharField(max_length=20, default='draft', editable=False)
-    data = models.JSONField(default=dict, blank=True)
-    schema_version = models.PositiveIntegerField(default=1, editable=False)
-    version = models.PositiveIntegerField(default=1, editable=False)
-    created_at = models.DateTimeField(auto_now_add=True)
-    updated_at = models.DateTimeField(auto_now=True)
+    id = models.UUIDField('Identificador', primary_key=True, default=uuid.uuid4, editable=False)
+    form = models.ForeignKey(FormDefinition, verbose_name='Formato', on_delete=models.PROTECT)
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, verbose_name='Responsable', on_delete=models.PROTECT)
+    department = models.ForeignKey('accounts.Department', verbose_name='Departamento', on_delete=models.PROTECT)
+    title = models.CharField('Título', max_length=180)
+    year = models.PositiveSmallIntegerField('Año', validators=[MinValueValidator(2000), MaxValueValidator(2100)])
+    period = models.PositiveSmallIntegerField('Periodo', validators=[MinValueValidator(1), MaxValueValidator(4)])
+    status = models.CharField('Estado', max_length=20, choices=[('draft', 'Borrador')], default='draft', editable=False)
+    data = models.JSONField('Contenido', default=dict, blank=True)
+    schema_version = models.PositiveIntegerField('Versión del esquema', default=1, editable=False)
+    version = models.PositiveIntegerField('Versión', default=1, editable=False)
+    created_at = models.DateTimeField('Fecha de creación', auto_now_add=True)
+    updated_at = models.DateTimeField('Última actualización', auto_now=True)
 
     class Meta:
+        verbose_name = 'registro'
+        verbose_name_plural = 'registros'
         ordering = ['-updated_at', '-id']
         # La BD impone limites generales; el serializer valida el calendario del formato.
         indexes = [models.Index(fields=['owner', 'form', 'year']), models.Index(fields=['department', 'year'])]
@@ -55,6 +59,9 @@ class Record(models.Model):
             models.CheckConstraint(condition=models.Q(status='draft'), name='record_draft_only'),
         ]
 
+    def __str__(self):
+        return self.title
+
 
 class AuditEvent(models.Model):
     """Registra actor, accion y version, pero no copias historicas del contenido.
@@ -63,11 +70,16 @@ class AuditEvent(models.Model):
     lectura; no existe una garantia de inmutabilidad a nivel de base de datos.
     """
 
-    record = models.ForeignKey(Record, on_delete=models.PROTECT, related_name='events')
-    actor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT)
-    action = models.CharField(max_length=30)
-    version = models.PositiveIntegerField()
-    created_at = models.DateTimeField(auto_now_add=True)
+    record = models.ForeignKey(Record, verbose_name='Registro', on_delete=models.PROTECT, related_name='events')
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, verbose_name='Usuario responsable', on_delete=models.PROTECT)
+    action = models.CharField('Acción', max_length=30, choices=[('created', 'Creación'), ('updated', 'Actualización')])
+    version = models.PositiveIntegerField('Versión')
+    created_at = models.DateTimeField('Fecha de creación', auto_now_add=True)
 
     class Meta:
+        verbose_name = 'evento de auditoría'
+        verbose_name_plural = 'eventos de auditoría'
         ordering = ['-created_at']
+
+    def __str__(self):
+        return f'{self.get_action_display()} del registro · versión {self.version}'

@@ -34,7 +34,8 @@ paths:
         schema:
           type: string
           format: uuid
-        description: Un Cadena UUID que identifique este alignment reference.
+          title: Identificador
+        description: Un Cadena UUID que identifique este referencia de alineación.
         required: true
       tags:
       - alignments
@@ -110,7 +111,8 @@ paths:
         schema:
           type: string
           format: uuid
-        description: Un Cadena UUID que identifique este annual plan.
+          title: Identificador
+        description: Un Cadena UUID que identifique este programa anual de trabajo.
         required: true
       tags:
       - annual-plans
@@ -133,7 +135,8 @@ paths:
         schema:
           type: string
           format: uuid
-        description: Un Cadena UUID que identifique este annual plan.
+          title: Identificador
+        description: Un Cadena UUID que identifique este programa anual de trabajo.
         required: true
       tags:
       - annual-plans
@@ -172,7 +175,8 @@ paths:
         schema:
           type: string
           format: uuid
-        description: Un Cadena UUID que identifique este annual plan.
+          title: Identificador
+        description: Un Cadena UUID que identifique este programa anual de trabajo.
         required: true
       - in: query
         name: version
@@ -205,7 +209,8 @@ paths:
         schema:
           type: string
           format: uuid
-        description: Un Cadena UUID que identifique este annual plan.
+          title: Identificador
+        description: Un Cadena UUID que identifique este programa anual de trabajo.
         required: true
       - in: query
         name: quarter
@@ -222,6 +227,37 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/QuarterlySource'
+          description: ''
+  /api/v1/annual-plans/{id}/submit/:
+    post:
+      operationId: annual_plans_submit_create
+      description: Envía la versión visible al jefe asignado, sin guardar cambios
+        implícitos.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+          title: Identificador
+        description: Un Cadena UUID que identifique este programa anual de trabajo.
+        required: true
+      tags:
+      - annual-plans
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SubmitPlanRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnualPlan'
           description: ''
   /api/v1/annual-plans/prior-year/:
     get:
@@ -318,6 +354,220 @@ paths:
               schema:
                 $ref: '#/components/schemas/User'
           description: ''
+  /api/v1/control/:
+    get:
+      operationId: control_retrieve
+      description: Lectura conjunta para panel y bandeja personal, sin valores simulados.
+      tags:
+      - control
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/control/assign/:
+    post:
+      operationId: control_assign_create
+      tags:
+      - control
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssignmentInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/control/deliveries/{item_id}/:
+    post:
+      operationId: control_deliveries_create
+      parameters:
+      - in: path
+        name: item_id
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      tags:
+      - control
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/DeliveryInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/control/extensions/:
+    post:
+      operationId: control_extensions_create
+      tags:
+      - control
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExtensionInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/control/extensions/{extension_id}/decide/:
+    post:
+      operationId: control_extensions_decide_create
+      parameters:
+      - in: path
+        name: extension_id
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      tags:
+      - control
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExtensionDecisionInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/control/government/:
+    post:
+      operationId: control_government_create
+      tags:
+      - control
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/GovernmentInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/control/report-access/{user_id}/:
+    post:
+      operationId: control_report_access_create
+      description: Interruptor individual auditable sin desactivar cuenta ni alterar
+        plazos.
+      parameters:
+      - in: path
+        name: user_id
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      tags:
+      - control
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportAccessInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/control/transitions/{item_id}/:
+    post:
+      operationId: control_transitions_create
+      parameters:
+      - in: path
+        name: item_id
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      tags:
+      - control
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TransitionInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/control/windows/:
+    post:
+      operationId: control_windows_create
+      tags:
+      - control
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/WindowInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/forms/:
     get:
       operationId: forms_list
@@ -344,7 +594,8 @@ paths:
         name: code
         schema:
           type: string
-        description: Un valor único que identifique este form definition.
+          title: Código
+        description: Un valor único que identifique este formato.
         required: true
       tags:
       - forms
@@ -440,7 +691,8 @@ paths:
         schema:
           type: string
           format: uuid
-        description: Un Cadena UUID que identifique este record.
+          title: Identificador
+        description: Un Cadena UUID que identifique este registro.
         required: true
       tags:
       - records
@@ -463,7 +715,8 @@ paths:
         schema:
           type: string
           format: uuid
-        description: Un Cadena UUID que identifique este record.
+          title: Identificador
+        description: Un Cadena UUID que identifique este registro.
         required: true
       tags:
       - records
@@ -483,6 +736,18 @@ paths:
           description: ''
 components:
   schemas:
+    ActionEnum:
+      enum:
+      - submit
+      - approve
+      - return
+      - reopen
+      type: string
+      description: |-
+        * `submit` - submit
+        * `approve` - approve
+        * `return` - return
+        * `reopen` - reopen
     Alignment:
       type: object
       description: Incluye referencias inactivas para poder mostrar una seleccion
@@ -492,20 +757,27 @@ components:
           type: string
           format: uuid
           readOnly: true
+          title: Identificador
         framework:
-          $ref: '#/components/schemas/FrameworkEnum'
+          allOf:
+          - $ref: '#/components/schemas/FrameworkEnum'
+          title: Marco de referencia
         code:
           type: string
+          title: Código
           maxLength: 80
         label:
           type: string
+          title: Descripción
           maxLength: 250
         edition:
           type: string
           default: Pendiente de validar
+          title: Edición
           maxLength: 100
         is_active:
           type: boolean
+          title: Activo
       required:
       - code
       - framework
@@ -520,18 +792,21 @@ components:
           type: string
           format: uuid
           readOnly: true
+          title: Identificador
         document_code:
           type: string
           readOnly: true
         owner:
           type: integer
           readOnly: true
+          title: Responsable
         owner_name:
           type: string
           readOnly: true
         department:
           type: string
           format: uuid
+          title: Departamento
           readOnly: true
         department_name:
           type: string
@@ -540,14 +815,17 @@ components:
           type: integer
           maximum: 2100
           minimum: 2000
+          title: Año
         evaluation_year:
           type: integer
           readOnly: true
         responsible_name:
           type: string
+          title: Nombre del responsable
           maxLength: 150
         affiliation:
           type: string
+          title: Área de adscripción
           maxLength: 150
         evaluation_achievements:
           type: array
@@ -557,25 +835,32 @@ components:
           maxItems: 100
         responsible_position:
           type: string
+          title: Cargo del responsable
           maxLength: 150
         supervisor_name:
           type: string
+          title: Nombre del jefe inmediato
           maxLength: 150
         supervisor_position:
           type: string
+          title: Cargo del jefe inmediato
           maxLength: 150
         planning_director_name:
           type: string
+          title: Nombre del titular de Planeación
           maxLength: 150
         evaluation_causes:
           type: string
+          title: Causas de metas no logradas
           maxLength: 10000
         next_year_decisions:
           type: string
+          title: Decisiones para el siguiente año
           maxLength: 10000
         status:
           type: string
           readOnly: true
+          title: Estado
         version:
           type: integer
           minimum: 1
@@ -587,12 +872,17 @@ components:
           type: string
           format: date-time
           readOnly: true
+          title: Fecha de creación
         updated_at:
           type: string
           format: date-time
           readOnly: true
+          title: Última actualización
         can_edit:
           type: boolean
+          readOnly: true
+        workflow_state:
+          type: string
           readOnly: true
       required:
       - can_edit
@@ -606,6 +896,7 @@ components:
       - owner_name
       - status
       - updated_at
+      - workflow_state
       - year
     AnnualPlanRequest:
       type: object
@@ -616,11 +907,14 @@ components:
           type: integer
           maximum: 2100
           minimum: 2000
+          title: Año
         responsible_name:
           type: string
+          title: Nombre del responsable
           maxLength: 150
         affiliation:
           type: string
+          title: Área de adscripción
           maxLength: 150
         evaluation_achievements:
           type: array
@@ -630,21 +924,27 @@ components:
           maxItems: 100
         responsible_position:
           type: string
+          title: Cargo del responsable
           maxLength: 150
         supervisor_name:
           type: string
+          title: Nombre del jefe inmediato
           maxLength: 150
         supervisor_position:
           type: string
+          title: Cargo del jefe inmediato
           maxLength: 150
         planning_director_name:
           type: string
+          title: Nombre del titular de Planeación
           maxLength: 150
         evaluation_causes:
           type: string
+          title: Causas de metas no logradas
           maxLength: 10000
         next_year_decisions:
           type: string
+          title: Decisiones para el siguiente año
           maxLength: 10000
         version:
           type: integer
@@ -655,6 +955,19 @@ components:
             $ref: '#/components/schemas/PlannedActionRequest'
       required:
       - year
+    AssignmentInputRequest:
+      type: object
+      description: El revisor procede de la cuenta, nunca de una elección por entrega.
+      properties:
+        window:
+          type: integer
+          minimum: 1
+        owner:
+          type: integer
+          minimum: 1
+      required:
+      - owner
+      - window
     AuthResponse:
       type: object
       description: Describe para OpenAPI el usuario y token CSRF renovado tras login.
@@ -674,6 +987,104 @@ components:
           type: string
       required:
       - csrf_token
+    DeliveryInputRequest:
+      type: object
+      description: Evita aceptar silenciosamente campos inventados, calculados o protegidos.
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        plan:
+          type: string
+          format: uuid
+        plan_version:
+          type: integer
+          minimum: 1
+        entries:
+          type: array
+          items:
+            $ref: '#/components/schemas/EntryInputRequest'
+      required:
+      - plan
+      - plan_version
+      - version
+    EntryInputRequest:
+      type: object
+      description: Evita aceptar silenciosamente campos inventados, calculados o protegidos.
+      properties:
+        id:
+          type: string
+          format: uuid
+        action:
+          type: string
+          format: uuid
+          nullable: true
+        description:
+          type: string
+          minLength: 1
+          maxLength: 5000
+        unit:
+          type: string
+          minLength: 1
+          maxLength: 150
+        realized:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+        performed_on:
+          type: string
+          format: date
+          nullable: true
+        explanation:
+          type: string
+          maxLength: 3000
+        government_candidate:
+          type: boolean
+      required:
+      - action
+      - description
+      - explanation
+      - government_candidate
+      - id
+      - performed_on
+      - realized
+      - unit
+    ExtensionDecisionInputRequest:
+      type: object
+      description: Evita aceptar silenciosamente campos inventados, calculados o protegidos.
+      properties:
+        granted:
+          type: boolean
+        until:
+          type: string
+          format: date-time
+          nullable: true
+        note:
+          type: string
+          minLength: 1
+          maxLength: 3000
+      required:
+      - granted
+      - note
+      - until
+    ExtensionInputRequest:
+      type: object
+      description: Evita aceptar silenciosamente campos inventados, calculados o protegidos.
+      properties:
+        obligation:
+          type: integer
+          minimum: 1
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 3000
+        requested_until:
+          type: string
+          format: date-time
+      required:
+      - obligation
+      - reason
+      - requested_until
     FormDefinition:
       type: object
       description: Expone el contrato y calendario de formatos activos, sin operaciones
@@ -681,22 +1092,27 @@ components:
       properties:
         code:
           type: string
+          title: Código
           maxLength: 60
           pattern: ^[-a-zA-Z0-9_]+$
         name:
           type: string
+          title: Nombre
           maxLength: 150
         periods_per_year:
           type: integer
           maximum: 9223372036854775807
           minimum: 0
           format: int64
+          title: Periodos por año
         schema_version:
           type: integer
           maximum: 9223372036854775807
           minimum: 0
           format: int64
-        data_schema: {}
+          title: Versión del esquema
+        data_schema:
+          title: Esquema de datos
       required:
       - code
       - name
@@ -710,6 +1126,31 @@ components:
         * `PIDE` - PIDE
         * `CACEI` - CACEI
         * `SEAES` - SEAES
+    GovernmentInputRequest:
+      type: object
+      description: Evita aceptar silenciosamente campos inventados, calculados o protegidos.
+      properties:
+        obligation:
+          type: integer
+          minimum: 1
+        version:
+          type: integer
+          minimum: 1
+        entry_id:
+          type: string
+          format: uuid
+        suitable:
+          type: boolean
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 3000
+      required:
+      - entry_id
+      - obligation
+      - reason
+      - suitable
+      - version
     Health:
       type: object
       description: Describe la respuesta de disponibilidad del proceso HTTP.
@@ -718,6 +1159,14 @@ components:
           type: string
       required:
       - status
+    KindEnum:
+      enum:
+      - pat
+      - report
+      type: string
+      description: |-
+        * `pat` - PAT
+        * `report` - Informe Trimestral
     LoginRequest:
       type: object
       description: Valida la entrada sin recortar espacios de la contrasena.
@@ -789,11 +1238,14 @@ components:
           type: integer
           maximum: 2100
           minimum: 2000
+          title: Año
         responsible_name:
           type: string
+          title: Nombre del responsable
           maxLength: 150
         affiliation:
           type: string
+          title: Área de adscripción
           maxLength: 150
         evaluation_achievements:
           type: array
@@ -803,21 +1255,27 @@ components:
           maxItems: 100
         responsible_position:
           type: string
+          title: Cargo del responsable
           maxLength: 150
         supervisor_name:
           type: string
+          title: Nombre del jefe inmediato
           maxLength: 150
         supervisor_position:
           type: string
+          title: Cargo del jefe inmediato
           maxLength: 150
         planning_director_name:
           type: string
+          title: Nombre del titular de Planeación
           maxLength: 150
         evaluation_causes:
           type: string
+          title: Causas de metas no logradas
           maxLength: 10000
         next_year_decisions:
           type: string
+          title: Decisiones para el siguiente año
           maxLength: 10000
         version:
           type: integer
@@ -837,19 +1295,24 @@ components:
         form:
           type: string
           minLength: 1
+          title: Formato
         title:
           type: string
           minLength: 1
+          title: Título
           maxLength: 180
         year:
           type: integer
           maximum: 2100
           minimum: 2000
+          title: Año
         period:
           type: integer
           maximum: 4
           minimum: 1
-        data: {}
+          title: Periodo
+        data:
+          title: Contenido
         version:
           type: integer
           minimum: 1
@@ -867,28 +1330,35 @@ components:
         number:
           type: integer
           readOnly: true
+          title: Número de acción
         description:
           type: string
+          title: Descripción
           maxLength: 5000
         unit:
           type: string
+          title: Unidad de medida
           maxLength: 150
         planned_quantity:
           type: string
           format: decimal
           pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
           nullable: true
+          title: Cantidad programada
         pide:
           type: string
           format: uuid
+          title: Identificador
           nullable: true
         cacei:
           type: string
           format: uuid
+          title: Identificador
           nullable: true
         seaes:
           type: string
           format: uuid
+          title: Identificador
           nullable: true
         months:
           type: array
@@ -899,6 +1369,7 @@ components:
           maxItems: 12
         is_active:
           type: boolean
+          title: Activo
       required:
       - number
     PlannedActionRequest:
@@ -914,26 +1385,32 @@ components:
           format: uuid
         description:
           type: string
+          title: Descripción
           maxLength: 5000
         unit:
           type: string
+          title: Unidad de medida
           maxLength: 150
         planned_quantity:
           type: string
           format: decimal
           pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
           nullable: true
+          title: Cantidad programada
         pide:
           type: string
           format: uuid
+          title: Identificador
           nullable: true
         cacei:
           type: string
           format: uuid
+          title: Identificador
           nullable: true
         seaes:
           type: string
           format: uuid
+          title: Identificador
           nullable: true
         months:
           type: array
@@ -944,6 +1421,7 @@ components:
           maxItems: 12
         is_active:
           type: boolean
+          title: Activo
     PriorPlan:
       type: object
       description: Identifica cada borrador anterior por separado; no los suma como
@@ -1035,42 +1513,52 @@ components:
           type: string
           format: uuid
           readOnly: true
+          title: Identificador
         form:
           type: string
+          title: Formato
         form_name:
           type: string
           readOnly: true
         owner:
           type: integer
           readOnly: true
+          title: Responsable
         owner_name:
           type: string
           readOnly: true
         department:
           type: string
           format: uuid
+          title: Departamento
           readOnly: true
         department_name:
           type: string
           readOnly: true
         title:
           type: string
+          title: Título
           maxLength: 180
         year:
           type: integer
           maximum: 2100
           minimum: 2000
+          title: Año
         period:
           type: integer
           maximum: 4
           minimum: 1
+          title: Periodo
         status:
           type: string
           readOnly: true
-        data: {}
+          title: Estado
+        data:
+          title: Contenido
         schema_version:
           type: integer
           readOnly: true
+          title: Versión del esquema
         version:
           type: integer
           minimum: 1
@@ -1078,10 +1566,12 @@ components:
           type: string
           format: date-time
           readOnly: true
+          title: Fecha de creación
         updated_at:
           type: string
           format: date-time
           readOnly: true
+          title: Última actualización
         can_edit:
           type: boolean
           description: Orienta la interfaz; no sustituye la comprobacion de permisos
@@ -1114,19 +1604,24 @@ components:
         form:
           type: string
           minLength: 1
+          title: Formato
         title:
           type: string
           minLength: 1
+          title: Título
           maxLength: 180
         year:
           type: integer
           maximum: 2100
           minimum: 2000
+          title: Año
         period:
           type: integer
           maximum: 4
           minimum: 1
-        data: {}
+          title: Periodo
+        data:
+          title: Contenido
         version:
           type: integer
           minimum: 1
@@ -1135,6 +1630,24 @@ components:
       - period
       - title
       - year
+    ReportAccessInputRequest:
+      type: object
+      description: 'No admite is_active, rol ni privilegios: solo el permiso de enviar
+        informes.'
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        enabled:
+          type: boolean
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 1000
+      required:
+      - enabled
+      - reason
+      - version
     RoleEnum:
       enum:
       - superadmin
@@ -1147,6 +1660,32 @@ components:
         * `director` - Director
         * `auxiliar` - Auxiliar
         * `trabajador` - Trabajador
+    SubmitPlanRequest:
+      type: object
+      description: El envío usa la versión guardada; no acepta contenido ni un jefe
+        del cliente.
+      properties:
+        version:
+          type: integer
+          minimum: 1
+      required:
+      - version
+    TransitionInputRequest:
+      type: object
+      description: Evita aceptar silenciosamente campos inventados, calculados o protegidos.
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        action:
+          $ref: '#/components/schemas/ActionEnum'
+        note:
+          type: string
+          default: ''
+          maxLength: 3000
+      required:
+      - action
+      - version
     User:
       type: object
       description: Datos de identidad para React, con etiquetas y departamento nullable.
@@ -1157,9 +1696,9 @@ components:
         username:
           type: string
           title: Nombre de usuario
-          description: Obligatorio. Longitud máxima 150 caracteres alfanuméricos.
-            Letras, dígitos y @/./+/-/_ únicamente.
-          pattern: ^[\w.@+-]+$
+          description: 'Obligatorio. Máximo 150 caracteres. Letras, números, @/./+/-/_
+            y espacios entre palabras. Ejemplo: Servicios Escolares.'
+          pattern: '^[\w.@+-]+(?: +[\w.@+-]+)*$'
           maxLength: 150
         first_name:
           type: string
@@ -1170,22 +1709,114 @@ components:
           title: Apellido
           maxLength: 150
         role:
-          $ref: '#/components/schemas/RoleEnum'
+          allOf:
+          - $ref: '#/components/schemas/RoleEnum'
+          title: Perfil
         role_label:
           type: string
           readOnly: true
         department:
           type: string
           format: uuid
+          title: Departamento
           nullable: true
         department_name:
+          type: string
+          readOnly: true
+        is_superuser:
+          type: boolean
+          title: Es superusuario
+          description: Indica que este usuario posee todos los permisos sin que sea
+            necesario asignarle los mismos en forma explícita.
+        planning_access:
+          type: boolean
+          title: Monitoreo de Planeación
+        report_submission_enabled:
+          type: boolean
+          title: Envíos de informes habilitados
+        report_access_version:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          title: Versión del permiso de envío
+        report_access_reason:
+          type: string
+          title: Motivo del permiso de envío
+          maxLength: 1000
+        report_access_changed_at:
+          type: string
+          format: date-time
+          nullable: true
+          title: Último cambio del permiso de envío
+        immediate_supervisor:
+          type: integer
+          readOnly: true
+        immediate_supervisor_name:
           type: string
           readOnly: true
       required:
       - department_name
       - id
+      - immediate_supervisor
+      - immediate_supervisor_name
       - role_label
       - username
+    WindowInputRequest:
+      type: object
+      description: Evita aceptar silenciosamente campos inventados, calculados o protegidos.
+      properties:
+        id:
+          type: integer
+        version:
+          type: integer
+          minimum: 1
+        kind:
+          allOf:
+          - $ref: '#/components/schemas/KindEnum'
+          title: Formato
+        year:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          title: Año
+        quarter:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          title: Trimestre
+        opens_at:
+          type: string
+          format: date-time
+          title: Fecha de apertura
+        closes_at:
+          type: string
+          format: date-time
+          title: Fecha de cierre
+        evaluation_date:
+          type: string
+          format: date
+          title: Fecha de evaluación
+        report_max_days:
+          type: integer
+          maximum: 9223372036854775807
+          minimum: 0
+          format: int64
+          title: Plazo por actividad (días)
+        enabled:
+          type: boolean
+          title: Habilitado
+      required:
+      - closes_at
+      - enabled
+      - evaluation_date
+      - kind
+      - opens_at
+      - quarter
+      - report_max_days
+      - year
   securitySchemes:
     cookieAuth:
       type: apiKey

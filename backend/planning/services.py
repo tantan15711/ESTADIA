@@ -44,6 +44,12 @@ def sync_actions(plan, entries):
 @transaction.atomic
 def create_plan(validated, user):
     """La vista exige departamento; solo datos validados entran en esta funcion."""
+    from oversight.services import guard_new_work, guard_window
+    from oversight.models import Obligation
+    guard_new_work(user)
+    obligation = Obligation.objects.filter(owner=user, window__kind='pat', window__year=validated['year']).select_related('window').first()
+    if obligation:
+        guard_window(obligation)
     fields = dict(validated)
     actions = fields.pop('actions', [])
     fields.setdefault('responsible_name', user.get_full_name() or user.username)
@@ -56,6 +62,9 @@ def create_plan(validated, user):
 @transaction.atomic
 def update_plan(plan, validated, user):
     """Compare-and-swap antes de escribir hijos: fallo 409 no deja cambios parciales."""
+    from oversight.services import guard_plan_edit
+    plan = AnnualPlan.objects.select_for_update().get(pk=plan.pk)
+    guard_plan_edit(plan, user)
     fields = dict(validated)
     expected = fields.pop('version')
     actions = fields.pop('actions', None)
