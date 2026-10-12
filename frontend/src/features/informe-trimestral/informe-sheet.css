@@ -1,0 +1,25 @@
+/* Solo lo que el PAT no trae: trimestre, bloques de acción y firmas. El resto sale de ../pat/sheet.css. */
+.informe-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
+.informe-record-meta { margin: 0 0 16px; font-size: 14px; color: #555; }
+
+.informe-quarters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin: 0 0 14px; padding: 8px 12px; background: #d9d9d9; font-size: 14px; font-weight: 700; }
+.informe-quarters label { display: inline-flex; align-items: center; gap: 6px; margin: 0; font-weight: 400; }
+
+.informe-action { margin-top: 20px; border: 1px solid #333; }
+.informe-action-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; background: #d9d9d9; font-size: 14px; font-weight: 700; }
+
+.informe-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; padding: 14px; }
+.informe-grid .wide { grid-column: 1 / -1; }
+.informe-grid label, .informe-field { display: flex; flex-direction: column; gap: 4px; margin: 0; font-size: 14px; font-weight: 700; }
+.informe-grid small { font-size: 12px; font-weight: 400; color: #555; }
+.informe-grid input:not([type='radio']), .informe-grid select, .informe-grid textarea,
+.informe-sign input { width: 100%; box-sizing: border-box; border: 1px solid #333; border-radius: 0; padding: 5px 8px; font-size: 14px; font-weight: 400; }
+.informe-grid input:not([type='radio']), .informe-grid select, .informe-sign input { min-height: 36px; }
+.informe-grid .informe-yesno label { flex-direction: row; align-items: center; gap: 6px; margin: 0; font-weight: 400; }
+.informe-quarters input, .informe-yesno input { appearance: auto; width: 16px; height: 16px; min-height: 0; margin: 0; padding: 0; accent-color: #69245f; }
+.informe-yesno { display: inline-flex; gap: 20px; padding: 6px 0; }
+.informe-percent { font-size: 1.25rem; font-weight: 700; padding: 6px 0; }
+
+.informe-add { margin: 16px 0 0; }
+.informe-signatures { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-top: 28px; }
+.informe-sign { display: flex; flex-direction: column; gap: 4px; margin: 0; font-size: 14px; font-weight: 700; }
