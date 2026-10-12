@@ -1,4 +1,4 @@
 # Autoriza el paso de instalacion de esbuild usado por Vite; no todos los paquetes.
 allowBuilds:
-  core-js: set this to true or false
+  core-js: false
   esbuild: true
