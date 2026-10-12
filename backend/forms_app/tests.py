@@ -27,7 +27,8 @@ class DraftTests(TestCase):
         cls.outsider = User.objects.create_user('outsider', department=cls.other_department)
         cls.admin = User.objects.create_superuser('admin', department=cls.department)
         cls.record = Record.objects.create(title='Borrador original', form_id='informe-trimestral',
-            owner=cls.owner, department=cls.department, year=2026, period=1, data={'observaciones': 'Original'})
+            owner=cls.owner, department=cls.department, year=2026, period=1, data={'observaciones': 'Original'},
+            schema_version=FormDefinition.objects.get(pk='informe-trimestral').schema_version)
 
     def setUp(self):
         """Arranca cada caso como propietario; cada prueba puede cambiar de actor."""
@@ -144,5 +145,5 @@ class DraftTests(TestCase):
         self.assertEqual(form.name, 'Institutional name')
 
     def test_schema_change_requires_migration(self):
-        FormDefinition.objects.filter(pk='informe-trimestral').update(schema_version=2)
+        FormDefinition.objects.filter(pk='informe-trimestral').update(schema_version=3)
         self.assertEqual(self.client.patch(self.url, {'title': 'Change', 'version': 1}, format='json').status_code, 400)
