@@ -3,7 +3,7 @@ import { ArrowLeft, Send } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { formsApi, recordsApi } from '../../api/client';
 import './informe-trimestral.css';
-
+import { generarInformeTrimestralPdf } from './generarInformeTrimestralPdf';
 /** Formulario aportado por el equipo. El borrador persiste únicamente área,
  * actividades y periodo mediante recordsApi; el envío y los adjuntos siguen
  * pendientes de integración. No sustituye el flujo de revisión en seguimiento/.
@@ -12,6 +12,15 @@ export default function QuarterlyReportPage() {
   const { id } = useParams();
   const navigate = useNavigate();
   const [actividadDestacada, setActividadDestacada] = useState('');
+  const [responsable, setResponsable] = useState('');
+  const [pide, setPide] = useState('');
+  const [cacei, setCacei] = useState('');
+  const [seaes, setSeaes] = useState('');
+  const [numeroAccion, setNumeroAccion] = useState('');
+  const [accionPat, setAccionPat] = useState('');
+  const [cumplimiento, setCumplimiento] = useState('');
+  const [resultados, setResultados] = useState('');
+  const [impacto, setImpacto] = useState('');
   const [anio, setAnio] = useState('2026');
   const [trimestre, setTrimestre] = useState('');
   const [area, setArea] = useState('');
@@ -23,28 +32,97 @@ export default function QuarterlyReportPage() {
   const [guardando, setGuardando] = useState(false);
 
   useEffect(() => {
-    if (!id) {
-      setRecord(null);
-      setAnio('2026'); setTrimestre(''); setArea(''); setActividades('');
-      setLoadingRecord(false); setLoadError('');
-      return;
-    }
-    let active = true;
-    setLoadingRecord(true); setLoadError(''); setRecord(null);
-    recordsApi.get(id).then((saved) => {
-      if (!active) return;
-      if (saved.form !== 'informe-trimestral') throw new Error('El registro no es un Informe Trimestral.');
-      setRecord(saved);
-      setAnio(String(saved.year)); setTrimestre(String(saved.period));
-      setArea(saved.data.area_trabajo || '');
-      setActividades(saved.data.descripcion_actividades || '');
-      setActividadDestacada('');
-    }).catch((error) => { if (active) setLoadError(error.message); })
-      .finally(() => { if (active) setLoadingRecord(false); });
-    return () => { active = false; };
-  }, [id]);
+  if (!id) {
+    setRecord(null);
+    setAnio('2026');
+    setTrimestre('');
+    setArea('');
+    setActividades('');
+    setActividadDestacada('');
+    setResponsable('');
+    setPide('');
+    setCacei('');
+    setSeaes('');
+    setNumeroAccion('');
+    setAccionPat('');
+    setCumplimiento('');
+    setResultados('');
+    setImpacto('');
+    setLoadingRecord(false);
+    setLoadError('');
+    return;
+  }
 
+  let active = true;
+  setLoadingRecord(true);
+  setLoadError('');
+  setRecord(null);
+
+  recordsApi.get(id)
+    .then((saved) => {
+      if (!active) return;
+
+      if (saved.form !== 'informe-trimestral') {
+        throw new Error('El registro no es un Informe Trimestral.');
+      }
+
+      setRecord(saved);
+      setAnio(String(saved.year));
+      setTrimestre(String(saved.period));
+      setArea(saved.data?.area_trabajo || '');
+      setActividades(saved.data?.descripcion_actividades || '');
+      setActividadDestacada(saved.data?.actividadDestacada || '');
+      setResponsable(saved.data?.responsable || '');
+      setPide(saved.data?.pide || '');
+      setCacei(saved.data?.cacei || '');
+      setSeaes(saved.data?.seaes || '');
+      setNumeroAccion(saved.data?.numeroAccion || '');
+      setAccionPat(saved.data?.accionPat || '');
+      setCumplimiento(saved.data?.cumplimiento || '');
+      setResultados(saved.data?.resultados || '');
+      setImpacto(saved.data?.impacto || '');
+    })
+    .catch((error) => {
+      if (active) setLoadError(error.message);
+    })
+    .finally(() => {
+      if (active) setLoadingRecord(false);
+    });
+
+  return () => {
+    active = false;
+  };
+}, [id]);
   const readonly = Boolean(record && !record.can_edit);
+
+const exportarPDF = () => {
+  generarInformeTrimestralPdf({
+    ...(record?.data || {}),
+
+    // Datos generales
+    anio,
+    trimestre,
+    area_trabajo: area,
+    responsable,
+    numeroAccion,
+    accionPat,
+    pide,
+    cacei,
+    seaes,
+
+    // Actividades y resultados
+    descripcion_actividades: actividades,
+    actividadDestacada,
+    cumplimiento,
+    resultados,
+    impacto,
+
+    // Compatibilidad con los nombres usados en el PDF
+    destacarGobierno: actividadDestacada,
+    elaborado: responsable,
+    elaboro: responsable,
+    });
+   };
   const guardarBorrador = async () => {
   if (guardando || loadingRecord || readonly || loadError) return;
   if (!trimestre) {
@@ -78,12 +156,23 @@ export default function QuarterlyReportPage() {
       setFormDefinition(form);
     }
 
-    const data = {
+   
+     const data = {
       ...(record?.data || {}),
       area_trabajo: area.trim(),
-      descripcion_actividades: actividades.trim(),
-      observaciones: record?.data.observaciones || '',
-    };
+     descripcion_actividades: actividades.trim(),
+     actividadDestacada: actividadDestacada,
+     responsable: responsable.trim(),
+     pide: pide.trim(),
+     cacei: cacei.trim(),
+     seaes: seaes.trim(),
+     numeroAccion: numeroAccion.trim(),
+     accionPat: accionPat.trim(),
+     cumplimiento: cumplimiento,
+     resultados: resultados.trim(),
+     impacto: impacto.trim(),
+     observaciones: record?.data?.observaciones || '',
+     };
 
    let savedRecord;
 
@@ -172,7 +261,12 @@ if (id) {
 
         <label>
           Responsable
-          <input type="text" placeholder="Nombre del responsable" />
+         <input
+         type="text"
+         placeholder="Nombre del responsable"
+         value={responsable}
+         onChange={(e) => setResponsable(e.target.value)}
+         />
         </label>
       </section>
             <section>
@@ -180,27 +274,51 @@ if (id) {
 
         <label>
           Eje estratégico PIDE
-          <input type="text" placeholder="Eje estratégico" />
+          <input
+           type="text"
+           placeholder="Eje estratégico"
+           value={pide}
+           onChange={(e) => setPide(e.target.value)}
+           />
         </label>
 
         <label>
           Categoría CACEI
-          <input type="text" placeholder="Categoría CACEI" />
+         <input
+          type="text"
+          placeholder="Categoría CACEI"
+          value={cacei}
+          onChange={(e) => setCacei(e.target.value)}
+          />
         </label>
 
         <label>
           Ámbito / indicador / criterio SEAES
-          <input type="text" placeholder="Ámbito, indicador o criterio" />
+         <input
+         type="text"
+         placeholder="Ámbito, indicador o criterio"
+         value={seaes}
+         onChange={(e) => setSeaes(e.target.value)}
+         />
         </label>
 
         <label>
           Número de acción
-          <input type="text" placeholder="Número de acción" />
+          <input
+           type="text"
+           placeholder="Número de acción"
+           value={numeroAccion}
+           onChange={(e) => setNumeroAccion(e.target.value)}
+           />
         </label>
 
         <label>
           Acción especificada en el PAT
-          <textarea placeholder="Describe la acción especificada en el PAT" />
+         <textarea
+         placeholder="Describe la acción especificada en el PAT"
+         value={accionPat}
+         onChange={(e) => setAccionPat(e.target.value)}
+        />
         </label>
       </section>
             <section>
@@ -214,28 +332,41 @@ if (id) {
         <label>
           Porcentaje de avance
          <input
-           type="number"
-           min="0"
-           max="100"
-           step="1"
-           placeholder="0 - 100"
-            onChange={(e) => {
-              const input = e.target;
-              if (input.value !== '') {
-               input.value = Math.min(100, Math.max(0, Number(input.value)));
-              }
-           }}
-         />
+          type="number"
+          min="0"
+          max="100"
+          step="1"
+          placeholder="0 - 100"
+          value={cumplimiento}
+          onChange={(e) => {
+          const valor = e.target.value;
+          if (valor === '') {
+          setCumplimiento('');
+          } else {
+          setCumplimiento(
+          String(Math.min(100, Math.max(0, Number(valor))))
+         );
+       }
+    }}
+  />
         </label>
 
         <label>
           Resultados obtenidos
-          <textarea placeholder="Describe los resultados obtenidos" />
+        <textarea
+         placeholder="Describe los resultados obtenidos"
+         value={resultados}
+         onChange={(e) => setResultados(e.target.value)}
+         />
         </label>
 
         <label>
           Impacto de la actividad
-          <textarea placeholder="Describe el impacto de la actividad" />
+         <textarea
+         placeholder="Describe el impacto de la actividad"
+         value={impacto}
+         onChange={(e) => setImpacto(e.target.value)}
+         />
         </label>
       </section>
             <section>
@@ -381,6 +512,9 @@ if (id) {
       <button type="button" onClick={guardarBorrador} disabled={guardando || readonly}>
         {guardando ? 'Guardando...' : 'Guardar borrador'}
         </button>
+      <button type="button" onClick={exportarPDF}>
+          Descargar informe en PDF
+       </button>
 
       <Link className="primary" to="/informe-trimestral/entregas"><Send size={17} />Preparar envío institucional</Link>
       </section>
