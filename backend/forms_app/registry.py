@@ -25,6 +25,10 @@ INFORME_ACTION = {
         'pide_code': _text(150, 'Código PIDE'), 'cacei_code': _text(150, 'Código CACEI'),
         'seaes_code': _text(150, 'Código SEAES'),
         'in_pat': {**YES_NO, 'title': 'Acción especificada en el PAT'},
+        'pat_action': _text(5000, 'Texto de la acción especificada en el PAT'),
+        # Vínculo con la acción del PAT: permite comparar lo planeado contra lo realizado en el año.
+        'pat_action_id': _text(64, 'Identificador de la acción del PAT'),
+        'unit': _text(150, 'Unidad de medida'), 'pat_annual': _text(30, 'Meta anual del PAT'),
         'description': _text(10000, 'Descripción de actividades'),
         'planned': _text(20, 'Programado'), 'done': _text(20, 'Realizado'),
         'shortfall_reason': _text(5000, 'Justificación de incumplimiento'),
@@ -63,6 +67,7 @@ FORM_DEFINITIONS = [
             'report_date': _text(10, 'Fecha del informe'),
             'approved_by': _text(150, 'Vo.Bo.'),
             'received_date': _text(10, 'Fecha de recepción'),
+            'pat_plan_id': _text(64, 'PAT del que se cargaron las acciones'),
             'actions': {'type': 'array', 'maxItems': 50, 'title': 'Acciones', 'items': INFORME_ACTION},
             'observaciones': NOTES,
         }, 'additionalProperties': False},

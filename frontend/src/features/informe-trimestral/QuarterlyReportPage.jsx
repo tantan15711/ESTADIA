@@ -3,18 +3,20 @@ import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Check, Download, Plus, RefreshCw, Save, Send } from 'lucide-react';
 import { formsApi, patApi, recordsApi } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
-import { ActionBlock, GeneralFields, SheetHeader, SignatureFields } from './InformeSheet';
-import { fromServer, newAction, newReport, toPayload, validate } from './model';
+import { ActionBlock, GeneralFields, PatSyncStatus, PendingList, SheetHeader, SignatureFields } from './InformeSheet';
+import { actionsFromPat, fromServer, hasData, isPatAction, mergeActions, newExtraAction, newReport, pendingIssues, toPayload, validate } from './model';
 import { generarInformeTrimestralPdf } from './generarInformeTrimestralPdf';
 import '../pat/pat.css';
 import '../pat/sheet.css';
 import './informe-sheet.css';
 
-const withAction = (report) => (report.actions.length ? report : { ...report, actions: [newAction()] });
+const IDLE = { status: 'idle', plans: [], planId: '', count: 0, message: '' };
 
 /**
  * Registro DP-RG.02. Misma estructura que PatEditorPage: la página es dueña del estado,
  * los hijos solo emiten cambios y un único guardado envía todo el borrador dentro de `data`.
+ * Al elegir el trimestre se consultan las acciones del PAT del usuario con meta programada en él;
+ * entran con "Acción en el PAT = SÍ" y el avance realizado (R) es obligatorio.
  * El envío institucional sigue en entregas/; el PDF se genera en el navegador.
  */
 export default function QuarterlyReportPage() {
@@ -24,6 +26,7 @@ export default function QuarterlyReportPage() {
   const [report, setReport] = useState(() => newReport(user));
   const [record, setRecord] = useState(null);
   const [references, setReferences] = useState([]);
+  const [patState, setPatState] = useState(IDLE);
   const [formDefinition, setFormDefinition] = useState(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -34,6 +37,7 @@ export default function QuarterlyReportPage() {
   const [saved, setSaved] = useState(false);
   const [conflict, setConflict] = useState(false);
   const saveLock = useRef(false);
+  const syncToken = useRef(0);
   const blocker = useBlocker(() => dirty && !saveLock.current);
 
   useEffect(() => {
@@ -53,20 +57,64 @@ export default function QuarterlyReportPage() {
   }, [dirty]);
   useEffect(() => {
     let active = true;
-    setLoading(true); setLoadError(''); setError(''); setConflict(false); setSaved(false);
+    setLoading(true); setLoadError(''); setError(''); setConflict(false); setSaved(false); setPatState(IDLE);
     // Si el catálogo no carga, PIDE/CACEI/SEAES caen a texto libre en vez de bloquear el informe.
     Promise.all([patApi.alignments().catch(() => []), id ? recordsApi.get(id) : null]).then(([catalog, saved]) => {
       if (!active) return;
       if (saved && saved.form !== 'informe-trimestral') throw new Error('El registro no es un Informe Trimestral.');
-      setReferences(catalog); setRecord(saved); setReport(saved ? withAction(fromServer(saved)) : newReport(user)); setDirty(false);
+      const loaded = saved ? fromServer(saved) : newReport(user);
+      setReferences(catalog); setRecord(saved); setReport(loaded); setDirty(false);
+      setPatState({ ...IDLE, planId: loaded.pat_plan_id });
     }).catch((e) => { if (active) setLoadError(e.message); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [id, retry, user]);
 
-  const changeField = (key, value) => { setReport((current) => ({ ...current, [key]: value })); setDirty(true); setSaved(false); };
+  /**
+   * Consulta el PAT del usuario para el año y trimestre indicados y deja las acciones con meta
+   * programada en él. Con `carry` conserva lo ya capturado; sin él (otro trimestre) las parte de cero.
+   */
+  async function syncFromPat({ quarter, year, planId = '', carry }) {
+    if (!quarter || !/^\d{4}$/.test(String(year))) return;
+    const token = ++syncToken.current;
+    setPatState((current) => ({ ...current, status: 'loading', message: '' }));
+    try {
+      const list = await patApi.list({ year, search: '', page: 1 });
+      // Solo el PAT propio: Django ya limita el listado, pero un director o superadmin ve más de uno.
+      const mine = list.results
+        .filter((plan) => Number(plan.year) === Number(year) && (plan.owner === undefined ? plan.can_edit : String(plan.owner) === String(user.id)))
+        .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+      if (token !== syncToken.current) return;
+      if (!mine.length) {
+        setReport((current) => ({ ...current, pat_plan_id: '', actions: mergeActions(current.actions, [], { carry }) }));
+        setPatState({ ...IDLE, status: 'none' }); setDirty(true); setSaved(false);
+        return;
+      }
+      const chosen = mine.find((plan) => String(plan.id) === String(planId)) || mine[0];
+      const plan = await patApi.get(chosen.id);
+      if (token !== syncToken.current) return;
+      const fresh = actionsFromPat(plan, quarter, references);
+      setReport((current) => ({ ...current, pat_plan_id: String(chosen.id), actions: mergeActions(current.actions, fresh, { carry }) }));
+      setPatState({ status: 'ready', plans: mine, planId: String(chosen.id), count: fresh.length, message: '' });
+      setDirty(true); setSaved(false);
+    } catch (e) {
+      if (token === syncToken.current) setPatState((current) => ({ ...current, status: 'error', message: e.message }));
+    }
+  }
+
+  function changeField(key, value) {
+    const resync = key === 'quarter' || key === 'year';
+    // Cambiar de trimestre reemplaza las acciones del PAT: no se hace en silencio si ya hay captura.
+    if (resync && report.actions.some((a) => isPatAction(a) && hasData(a))
+      && !window.confirm('Cambiar el trimestre o el año reemplaza las acciones del PAT que ya capturaste. ¿Continuar?')) return;
+    const next = { ...report, [key]: value };
+    setReport(next); setDirty(true); setSaved(false);
+    if (resync) syncFromPat({ quarter: next.quarter, year: next.year, carry: false });
+  }
   const changeAction = (key, next) => changeField('actions', report.actions.map((a) => (a.key === key ? next : a)));
-  const addAction = () => changeField('actions', [...report.actions, newAction()]);
-  const removeAction = (key) => changeField('actions', report.actions.filter((a) => a.key !== key));
+  const addAction = () => changeField('actions', [...report.actions, newExtraAction()]);
+  // Solo se pueden quitar las acciones agregadas a mano: las del PAT son obligatorias.
+  const removeAction = (key) => changeField('actions', report.actions.filter((a) => a.key !== key || isPatAction(a)));
+  const refresh = (planId) => syncFromPat({ quarter: report.quarter, year: report.year, planId: planId ?? (patState.planId || report.pat_plan_id), carry: true });
 
   async function save(event) {
     event.preventDefault();
@@ -94,7 +142,7 @@ export default function QuarterlyReportPage() {
         setError('El servidor guardó el informe pero no conservó las acciones. Pide a backend que permita "actions" en el esquema de informe-trimestral.');
         return;
       }
-      setReport(withAction(fromServer(updated))); setDirty(false); setSaved(true);
+      setReport(fromServer(updated)); setDirty(false); setSaved(true);
       if (!record) navigate(`/informe-trimestral/${updated.id}`, { replace: true });
     } catch (e) { setError(e.message || 'No se pudo guardar el informe.'); setConflict(e.status === 409); }
     finally { saveLock.current = false; setBusy(false); }
@@ -102,6 +150,8 @@ export default function QuarterlyReportPage() {
 
   async function exportPdf() {
     setError('');
+    const pending = pendingIssues(report);
+    if (pending.length && !window.confirm(`El informe tiene ${pending.length} pendiente(s) por completar. ¿Descargar el PDF de todos modos?`)) return;
     try {
       await generarInformeTrimestralPdf({ ...toPayload(report, record?.data).data, year: report.year, quarter: report.quarter });
     } catch (e) { setError(e.message || 'No se pudo generar el PDF.'); }
@@ -121,14 +171,16 @@ export default function QuarterlyReportPage() {
         <SheetHeader />
         <fieldset className="informe-fields" disabled={disabled}>
           <GeneralFields report={report} department={record?.department_name || user.department_name || ''} onChange={changeField} />
+          <PatSyncStatus state={patState} quarter={report.quarter} year={report.year} onRefresh={() => refresh()} onPlan={refresh} />
           {report.actions.map((action, index) => (
             <ActionBlock key={action.key} action={action} index={index} report={report} references={references}
-              onChange={changeAction} onRemove={removeAction} canRemove={report.actions.length > 1} />
+              onChange={changeAction} onRemove={removeAction} />
           ))}
-          {!readonly && <button type="button" className="informe-add" disabled={busy || report.actions.length >= 50} onClick={addAction}><Plus size={17} />Agregar acción</button>}
+          {!readonly && <button type="button" className="informe-add" disabled={busy || report.actions.length >= 50} onClick={addAction}><Plus size={17} />Agregar acción que no estaba en el PAT</button>}
           <SignatureFields report={report} onChange={changeField} />
         </fieldset>
       </section></div>
+      <PendingList issues={pendingIssues(report)} />
       {error && <p className="error" role="alert">{error}</p>}
       <div className="editor-footer pat-save"><span role="status" className={saved ? 'saved' : 'muted'}>{saved ? <><Check size={16} />Guardado</> : dirty ? 'Cambios sin guardar' : record ? `Versión ${record.version}` : 'Nuevo borrador'}</span>
         {conflict && <button type="button" onClick={() => { if (window.confirm('Se descartarán los cambios de esta pantalla. ¿Recargar el informe del servidor?')) setRetry(retry + 1); }}><RefreshCw size={17} />Recargar versión</button>}
