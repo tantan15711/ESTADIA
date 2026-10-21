@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { RefreshCw, Download, ExternalLink, Check, X, CalendarDays, ClipboardCheck, BarChart3, Landmark, Users } from 'lucide-react';
+import { RefreshCw, Download, ExternalLink, Check, X, CalendarDays, ClipboardCheck, BarChart3, Landmark, Users, FolderOpen } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { controlApi, dateLabel, exportRows, localDateTime } from './api';
 import CalendarPanel from './CalendarPanel';
@@ -8,6 +8,7 @@ import DeliveryPanel from './DeliveryPanel';
 import ReportSummary from './ReportSummary';
 import ActionAssessmentPanel from './ActionAssessmentPanel';
 import PeoplePanel from './PeoplePanel';
+import SavedDocumentsPanel from './SavedDocumentsPanel';
 import './control.css';
 
 function GovernmentRow({ entry, run, busy, admin }) {
@@ -28,7 +29,7 @@ function ExtensionRow({ extension, item, run, busy, admin }) {
 }
 
 /** Panel de Planeacion y bandeja personal comparten datos autorizados por Django.
- * kind=report limita la vista trimestral; nunca altera los permisos del servidor.
+ * kind=pat/report limita cada formato; nunca altera los permisos del servidor.
  */
 export default function ControlPage({ kind = '' }) {
   const location = useLocation();
@@ -45,6 +46,13 @@ export default function ControlPage({ kind = '' }) {
   const [message, setMessage] = useState('');
   const [category, setCategory] = useState('all');
   const [governmentState, setGovernmentState] = useState('all');
+  useEffect(() => {
+    const requested = new URLSearchParams(location.search).get('tab');
+    setTab(kind && requested === 'documents' ? 'documents' : monitor && !kind ? 'metrics' : 'deliveries');
+    setQuarter('');
+    setCategory('all');
+    setSelected(null);
+  }, [kind, location.search, monitor]);
   useEffect(() => {
     let active = true;
     controlApi.load().then((d) => {
@@ -74,27 +82,32 @@ export default function ControlPage({ kind = '' }) {
   const featuredCount = new Set(data?.government.map((e) => e.obligation) || []).size;
   const annualMetrics = data?.action_metrics.filter((metric) => (!year || metric.year === Number(year))
     && (!search || `${metric.owner} ${metric.department}`.toLowerCase().includes(search.toLowerCase()))) || [];
-  const tabs = [['deliveries', 'Entregas', ClipboardCheck], ...(monitor && !kind ? [['metrics', 'Cumplimiento', BarChart3], ['government', 'Gobierno', Landmark]] : []), ['extensions', 'Prórrogas', CalendarDays], ...(user.is_superuser && !kind ? [['calendar', 'Calendario', CalendarDays], ['people', 'Usuarios', Users]] : [])];
+  const extensions = data?.extensions.filter((extension) => {
+    const delivery = data.obligations.find((entry) => entry.id === extension.obligation);
+    return delivery && (!kind || delivery.kind === kind) && matches(delivery);
+  }) || [];
+  const tabs = [['deliveries', 'Entregas', ClipboardCheck], ...(kind ? [['documents', 'Documentos guardados', FolderOpen]] : []), ...(monitor && !kind ? [['metrics', 'Cumplimiento', BarChart3], ['government', 'Gobierno', Landmark]] : []), ['extensions', 'Prórrogas', CalendarDays], ...(user.is_superuser && !kind ? [['calendar', 'Calendario', CalendarDays], ['people', 'Usuarios', Users]] : [])];
   const adminUrl = new URL('/admin/accounts/user/', window.location.origin);
   if (import.meta.env.DEV) adminUrl.port = '8000';
   return <div className="control-page">
-    <div className="page-heading"><div><p className="eyebrow">{monitor ? 'DIRECCIÓN DE PLANEACIÓN' : 'SEGUIMIENTO INSTITUCIONAL'}</p><h1>{kind ? 'Informe Trimestral' : monitor ? 'Control de Planeación' : 'Mis entregas y revisiones'}</h1></div><button className="icon-button" aria-label="Actualizar seguimiento" title="Actualizar seguimiento" disabled={busy} onClick={() => safeNavigate(refresh)}><RefreshCw size={18} /></button></div>
+    <div className="page-heading"><div><p className="eyebrow">{monitor ? 'DIRECCIÓN DE PLANEACIÓN' : 'SEGUIMIENTO INSTITUCIONAL'}</p><h1>{kind === 'pat' ? 'Programa Anual de Trabajo (PAT)' : kind === 'report' ? 'Informe Trimestral' : monitor ? 'Control de Planeación' : 'Mis entregas y revisiones'}</h1></div>{tab !== 'documents' && <button className="icon-button" aria-label="Actualizar seguimiento" title="Actualizar seguimiento" disabled={busy} onClick={() => safeNavigate(refresh)}><RefreshCw size={18} /></button>}</div>
     {error && <p className="error" role="alert">{error}</p>}{message && <p className="saved" role="status">{message}</p>}
     {!data ? !error && <p role="status">Cargando seguimiento...</p> : <>
       {data.blocked && <p className="error">Tienes informes vencidos. Puedes entregarlos, corregir devoluciones, consultar documentos o solicitar una prórroga.</p>}
       <div className="control-tabs" role="tablist" aria-label="Secciones de seguimiento">{tabs.map(([id, label, Icon]) => <button key={id} role="tab" aria-label={label} aria-selected={tab === id} onClick={() => safeNavigate(() => { setTab(id); setSelected(null); })}><Icon size={17} />{label}{id === 'government' && featuredCount > 0 && <span className="featured-count" title={`${featuredCount} informes destacados`}>{featuredCount}</span>}</button>)}</div>
-      {['deliveries', 'metrics', 'government'].includes(tab) && <div className="control-filters"><label>Ejercicio<select aria-label="Ejercicio" value={year} onChange={(e) => setYear(e.target.value)}><option value="">Todos</option>{[...new Set([new Date().getFullYear(), ...data.windows.map((w) => w.year)])].sort((a, b) => b - a).map((y) => <option key={y}>{y}</option>)}</select></label><label>Trimestre<select aria-label="Trimestre" value={quarter} onChange={(e) => setQuarter(e.target.value)}><option value="">Todos / anual</option>{[1, 2, 3, 4].map((q) => <option key={q} value={q}>{q}</option>)}</select></label><label>Persona o área<input type="search" value={search} onChange={(e) => setSearch(e.target.value)} /></label></div>}
+      {['deliveries', 'documents', 'metrics', 'government', 'extensions'].includes(tab) && <div className={`control-filters ${kind === 'pat' ? 'control-filters-annual' : ''}`}><label>Ejercicio{kind ? <input aria-label="Ejercicio" type="number" min="2000" max="2100" placeholder="Todos" value={year} onChange={(e) => setYear(e.target.value)} /> : <select aria-label="Ejercicio" value={year} onChange={(e) => setYear(e.target.value)}><option value="">Todos</option>{[...new Set([new Date().getFullYear(), ...data.windows.map((w) => w.year)])].sort((a, b) => b - a).map((y) => <option key={y}>{y}</option>)}</select>}</label>{kind !== 'pat' && <label>Trimestre<select aria-label="Trimestre" value={quarter} onChange={(e) => setQuarter(e.target.value)}><option value="">Todos / anual</option>{[1, 2, 3, 4].map((q) => <option key={q} value={q}>{q}</option>)}</select></label>}<label>Persona o área<input type="search" value={search} onChange={(e) => setSearch(e.target.value)} /></label></div>}
       {tab === 'deliveries' && <>
         <div className="control-totals"><div><strong>{rows.filter((r) => r.state !== 'exempt').length}</strong><span>Entregas esperadas</span></div><div><strong>{rows.filter((r) => r.state === 'exempt').length}</strong><span>Exentas</span></div><div><strong>{rows.filter((r) => r.state === 'accepted').length}</strong><span>Aceptadas</span></div><div><strong>{rows.filter((r) => ['boss', 'planning'].includes(r.state)).length}</strong><span>En revisión</span></div><div><strong>{rows.filter((r) => r.overdue).length}</strong><span>Pendientes vencidas</span></div><div><strong>{rows.filter((r) => r.late).length}</strong><span>Entregas tardías</span></div></div>
-        <div className="control-actions"><label>Clasificación<select aria-label="Clasificación" value={category} onChange={(e) => setCategory(e.target.value)}><option value="all">Todas las entregas</option><option value="ordinary">Informes ordinarios</option><option value="featured">Destacados para gobierno</option></select></label><button disabled={!rows.length} onClick={() => exportRows(rows)}><Download size={17} />Exportar seguimiento</button></div>
+        <div className="control-actions">{kind !== 'pat' && <label>Clasificación<select aria-label="Clasificación" value={category} onChange={(e) => setCategory(e.target.value)}><option value="all">Todas las entregas</option><option value="ordinary">Informes ordinarios</option><option value="featured">Destacados para gobierno</option></select></label>}<button disabled={!rows.length} onClick={() => exportRows(rows, kind)}><Download size={17} />Exportar seguimiento</button></div>
         <div className="table-scroll"><table className="records-table"><thead><tr><th>Persona / Área</th><th>Periodo</th><th>Estado</th><th>Último envío (CDMX)</th><th>Plazo</th><th>Oportunidad</th><th></th></tr></thead><tbody>{rows.map((r) => <tr key={r.id}><td>{r.owner_name}<small>{r.department}</small></td><td>{r.label}{r.government_candidate && <small className="featured-label">Destacado para gobierno</small>}</td><td><span className={`control-state ${r.state}`}>{r.state === 'accepted' && r.approved_by_role ? `Aceptado por ${r.approved_by_role}` : r.state_label}</span></td><td>{dateLabel(r.submitted_at)}{r.submissions?.length > 1 && <small>{r.submissions.length} envíos</small>}</td><td>{dateLabel(r.deadline)}</td><td>{r.state === 'exempt' ? 'Exenta' : r.overdue ? 'Pendiente vencida' : r.late ? 'Tardía' : r.submitted_at ? 'En plazo' : 'Pendiente'}</td><td><button onClick={() => safeNavigate(() => setSelected(r.id))}>{r.can_review ? 'Revisar' : r.can_edit ? 'Preparar' : 'Consultar'}</button></td></tr>)}</tbody></table></div>
         {!rows.length && <p className="empty">No hay entregas asignadas para esta consulta.</p>}
         {item && <DeliveryPanel key={`${item.id}-${item.version}`} item={item} plans={data.plans} busy={busy} run={run} user={user} onClose={() => setSelected(null)} />}
       </>}
+      {tab === 'documents' && kind && <SavedDocumentsPanel kind={kind} year={year} quarter={quarter} search={search} />}
       {tab === 'metrics' && <><ReportSummary obligations={data.obligations} people={data.people} filters={{ year, quarter, search }} />
         {!quarter && <ActionAssessmentPanel metrics={annualMetrics} admin={user.is_superuser} busy={busy} run={run} />}</>}
       {tab === 'government' && <><label className="government-filter">Dictamen<select aria-label="Dictamen" value={governmentState} onChange={(e) => setGovernmentState(e.target.value)}><option value="all">Todos los destacados</option><option value="waiting">Informe aún no aceptado</option><option value="pending">Pendiente de dictamen</option><option value="suitable">Aptos para gobierno</option><option value="unsuitable">No aptos para gobierno</option></select></label>{government.map((e) => <GovernmentRow key={`${e.obligation}-${e.entry_id}`} entry={e} run={run} busy={busy} admin={user.is_superuser} />)}{!government.length && <p className="empty">No hay informes destacados para esta consulta.</p>}</>}
-      {tab === 'extensions' && <>{data.extensions.map((e) => <ExtensionRow key={e.id} extension={e} item={data.obligations.find((o) => o.id === e.obligation)} run={run} busy={busy} admin={user.is_superuser} />)}{!data.extensions.length && <p className="empty">No hay solicitudes de prórroga.</p>}</>}
+      {tab === 'extensions' && <>{extensions.map((e) => <ExtensionRow key={e.id} extension={e} item={data.obligations.find((o) => o.id === e.obligation)} run={run} busy={busy} admin={user.is_superuser} />)}{!extensions.length && <p className="empty">No hay solicitudes de prórroga.</p>}</>}
       {tab === 'calendar' && user.is_superuser && <CalendarPanel data={data} run={run} busy={busy} />}
       {tab === 'people' && user.is_superuser && <PeoplePanel data={data} busy={busy} run={run} adminUrl={adminUrl.href} />}
     </>}

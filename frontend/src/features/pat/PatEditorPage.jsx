@@ -135,7 +135,7 @@ export default function PatEditorPage() {
         <SheetHeader /><h2 className="sheet-title">PROGRAMA ANUAL DE TRABAJO POR ÁREA: PIDE Y CATEGORÍAS CACEI / SEAES.</h2>
         <GeneralFields draft={draft} department={printedDepartment} onChange={change} disabled={disabled} />
         {record?.review_feedback && <p className="error">Devolución de {record.review_feedback.actor}: {record.review_feedback.note || 'Revisa las acciones señaladas.'}</p>}
-        <ActionTable actions={active} references={references} disabled={disabled} reviewIssues={reviewIssues} onChange={changeAction} onArchive={(action) => changeAction(action.key, { ...action, is_active: false })} />
+        <ActionTable actions={active} references={references} progress={record?.evaluation_progress} disabled={disabled} reviewIssues={reviewIssues} onChange={changeAction} onArchive={(action) => changeAction(action.key, { ...action, is_active: false })} />
         <p className="sheet-notes">N/E: No especificado en el PIDE / CACEI / SEAES<br />N/A: No aplica.</p>
         <NameFields draft={draft} onChange={change} disabled={disabled} />
       </section></div>
@@ -144,7 +144,7 @@ export default function PatEditorPage() {
           <div key={action.key}><span>{action.number ? `Acción ${action.number}` : 'Acción nueva'}: {action.description || 'Sin descripción'}</span>{!readonly && <button type="button" className="icon-button" title="Restaurar acción" aria-label="Restaurar acción" disabled={busy} onClick={() => changeAction(action.key, { ...action, is_active: true })}><RotateCcw size={17} /></button>}</div>)}</details>}
       <div className="sheet-scroll" role="region" aria-label={`Hoja de evaluación ${evaluationYear}`} tabIndex="0"><section className="pat-sheet">
         <SheetHeader /><GeneralFields draft={draft} department={printedDepartment} repeated />
-        <PatEvaluation draft={draft} onChange={changeEvaluation} disabled={busy || !record?.can_evaluate} progress={record?.evaluation_progress} />
+        <PatEvaluation draft={draft} onChange={changeEvaluation} disabled={busy || !record?.can_evaluate} />
       </section></div>
       {record?.legacy_prior_year_evaluation?.evaluation_year && <details className="pat-archived"><summary>Evaluación anterior archivada ({record.legacy_prior_year_evaluation.evaluation_year})</summary>
         <h3>Logros</h3>{record.legacy_prior_year_evaluation.achievements?.map((text, index) => <p key={index}>{text}</p>)}

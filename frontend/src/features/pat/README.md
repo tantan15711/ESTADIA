@@ -17,6 +17,13 @@ No editar Informe Trimestral desde aqui. API compartida: ../../api/client.js.
 Backend PAT y exportacion PDF: ../../../../backend/planning/.
 Cambiar CSS o JSX no modifica el PDF: su maquetacion esta en planning/pdf.py.
 
+La unidad de medida conserva la columna estrecha y el texto vertical de la
+plantilla Word, tanto en la captura como en el PDF. Programado y Realizado
+ocupan mitades separadas de la celda; el avance numérico usa solo informes
+aceptados y no reemplaza la decisión final de Planeación. La indicación de
+logros de la segunda hoja reproduce el texto de la plantilla Word y toma el
+ejercicio del mismo PAT, sin un año fijo en el contenido.
+
 El ejercicio de un PAT nuevo se obtiene de la fecha institucional de Ciudad de
 México y no puede editarse en la hoja. Al abrir un PAT guardado se muestra su
 año persistido, incluso si ya cambió el calendario; Django rechaza cambiarlo
@@ -64,7 +71,8 @@ del cuarto trimestre. El Titular de Planeación debe marcar **Abrir evaluación 
 periodo PAT y llegar a la fecha de evaluación configurada. Antes de eso la hoja
 es de solo lectura; el borrador y el envío del PAT no reciben narrativas de
 evaluación. `POST /api/v1/annual-plans/{id}/evaluation/` guarda exclusivamente
-logros, causas y decisiones con control de versión. La tabla de avance suma lo
-realizado en informes aceptados para cada acción, sin promediar unidades distintas.
+logros, causas y decisiones con control de versión. La columna de avance de
+la primera hoja suma lo realizado en informes aceptados para cada acción, sin
+promediar unidades distintas.
 Las evaluaciones escritas bajo la regla antigua se conservan en un apartado
 histórico de solo lectura; una migración las retira de la hoja del año nuevo.

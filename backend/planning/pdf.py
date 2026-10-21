@@ -7,6 +7,7 @@ Platypus pagina textos y tablas extensos: nunca recorta datos para forzar dos ho
 """
 
 from io import BytesIO
+from decimal import Decimal
 from pathlib import Path
 from xml.sax.saxutils import escape
 
@@ -14,8 +15,11 @@ from reportlab.lib import colors
 from reportlab.lib.enums import TA_CENTER, TA_LEFT
 from reportlab.lib.pagesizes import landscape, letter
 from reportlab.lib.styles import ParagraphStyle
+from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.pdfgen import canvas
-from reportlab.platypus import SimpleDocTemplate, Paragraph, Table, TableStyle, Spacer, PageBreak, KeepTogether
+from reportlab.platypus import SimpleDocTemplate, Paragraph, Table, TableStyle, Spacer, PageBreak, KeepTogether, Flowable
+
+from .services import evaluation_progress
 
 ASSETS = Path(__file__).with_name('assets')
 PAGE_W, PAGE_H = landscape(letter)
@@ -31,7 +35,33 @@ HEADING = ParagraphStyle('PAT heading', parent=BODY, fontName='Helvetica-Bold', 
 
 def paragraph(value='', style=BODY):
     """Escapar contenido del usuario antes del mini-HTML que interpreta ReportLab."""
-    return Paragraph(escape(str(value or '')).replace('\n', '<br/>'), style)
+    return Paragraph(escape('' if value is None else str(value)).replace('\n', '<br/>'), style)
+
+
+def decimal_text(value):
+    return '' if value is None else format(value.normalize(), 'f')
+
+
+class RotatedUnit(Flowable):
+    """La unidad sigue el sentido vertical de la celda en la plantilla Word."""
+
+    def __init__(self, value):
+        super().__init__()
+        self.text = str(value or '').replace('\n', ' ')
+
+    def wrap(self, availWidth, availHeight):
+        text_width = min(240, max(1, stringWidth(self.text, CENTER.fontName, CENTER.fontSize)))
+        self.content = paragraph(self.text, CENTER)
+        self.content_width, self.content_height = self.content.wrap(text_width, availWidth)
+        self.width, self.height = self.content_height, self.content_width
+        return self.width, self.height
+
+    def draw(self):
+        self.canv.saveState()
+        self.canv.translate(0, self.content_width)
+        self.canv.rotate(-90)
+        self.content.drawOn(self.canv, 0, 0)
+        self.canv.restoreState()
 
 
 class NumberedCanvas(canvas.Canvas):
@@ -96,6 +126,19 @@ def general_table(plan):
     return table
 
 
+def quantity_cell(planned, realized, height):
+    """Dos mitades como Programado/Realizado en DP-RG.01."""
+    table = Table([[paragraph(planned, CENTER)], [paragraph(realized, CENTER)]],
+                  colWidths=[66], rowHeights=[height / 2, height / 2])
+    table.setStyle(TableStyle([
+        ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'), ('ALIGN', (0, 0), (-1, -1), 'CENTER'),
+        ('LINEBELOW', (0, 0), (0, 0), .5, colors.black),
+        ('LEFTPADDING', (0, 0), (-1, -1), 0), ('RIGHTPADDING', (0, 0), (-1, -1), 0),
+        ('TOPPADDING', (0, 0), (-1, -1), 0), ('BOTTOMPADDING', (0, 0), (-1, -1), 0),
+    ]))
+    return table
+
+
 def action_table(plan):
     """Encabezado agrupado y calendario de doce columnas; solo acciones activas.
 
@@ -104,26 +147,38 @@ def action_table(plan):
     """
     widths = [58, 61, 60, 143] + [17] * 12 + [47, 66, WIDTH - 639]
     first = ['EJE / ESTRATEGIA PIDE', 'CAT / IND DE CAT CACEI', 'ÁMBITO / INDICADOR / CRITERIO SEAES', 'ACCIONES', 'CALENDARIO / MESES'] + [''] * 11 + ['META', '', 'AVANCE']
-    second = [''] * 4 + list('EFMAMJJASOND') + ['Unidad de medida', 'Programado / Realizado', 'Porcentaje de cumplimiento']
+    second = [''] * 4 + list('EFMAMJJASOND') + ['Unidad\nde\nmedida', 'Programado / Realizado', 'Porcentaje de cumplimiento']
     rows = [[paragraph(s, SMALL) for s in first], [paragraph(s, SMALL) for s in second]]
     styles = [('GRID', (0, 0), (-1, -1), .5, colors.black), ('VALIGN', (0, 0), (-1, -1), 'MIDDLE'),
+              ('ALIGN', (16, 2), (16, -1), 'CENTER'),
               ('BACKGROUND', (0, 0), (-1, 1), GRAY), ('SPAN', (4, 0), (15, 0)), ('SPAN', (16, 0), (17, 0)),
               ('LEFTPADDING', (0, 0), (-1, -1), 3), ('RIGHTPADDING', (0, 0), (-1, -1), 3),
-              ('TOPPADDING', (0, 0), (-1, -1), 5), ('BOTTOMPADDING', (0, 0), (-1, -1), 5)]
+              ('TOPPADDING', (0, 0), (-1, -1), 5), ('BOTTOMPADDING', (0, 0), (-1, -1), 5),
+              ('LEFTPADDING', (17, 2), (17, -1), 0), ('RIGHTPADDING', (17, 2), (17, -1), 0),
+              ('TOPPADDING', (17, 2), (17, -1), 0), ('BOTTOMPADDING', (17, 2), (17, -1), 0)]
     for col in range(4):
         styles.append(('SPAN', (col, 0), (col, 1)))
     actions = [a for a in plan.actions.all() if a.is_active]
+    progress = {row['number']: row for row in evaluation_progress(plan)}
+    body_heights = []
     for index, a in enumerate(actions, 2):
         refs = [paragraph(getattr(a, f).code if getattr(a, f) else '', CENTER) for f in ['pide', 'cacei', 'seaes']]
         months = {m.month for m in a.schedule.all()}
-        quantity = '' if a.planned_quantity is None else format(a.planned_quantity, 'f')
-        rows.append(refs + [paragraph(a.description)] + [paragraph('') for _ in range(12)] + [paragraph(a.unit, SMALL), paragraph(f'{quantity}\n\n', CENTER), paragraph('')])
+        quantity = decimal_text(a.planned_quantity)
+        actual = progress.get(a.number, {}).get('realized', Decimal('0'))
+        percentage = progress.get(a.number, {}).get('percentage')
+        height = max(62, min(240, stringWidth(a.unit or '', CENTER.fontName, CENTER.fontSize) + 12))
+        body_heights.append(height)
+        rows.append(refs + [paragraph(a.description)] + [paragraph('') for _ in range(12)]
+                    + [RotatedUnit(a.unit), quantity_cell(quantity, decimal_text(actual), height),
+                       paragraph(f'{decimal_text(percentage)}%' if percentage is not None else '', CENTER)])
         for m in months:
             styles.append(('BACKGROUND', (m + 3, index), (m + 3, index), scheduled_background))
     if not actions:
         rows.append([paragraph('') for _ in range(19)])
+        body_heights.append(62)
     result = Table(rows, colWidths=widths, repeatRows=2, splitByRow=1, splitInRow=1,
-                   minRowHeights=[20, 44] + [62] * max(1, len(actions)))
+                   minRowHeights=[20, 44] + body_heights)
     result.setStyle(TableStyle(styles))
     return result
 

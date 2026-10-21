@@ -10,7 +10,6 @@ export default function AppLayout() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const navigate = useNavigate();
-  const canCapture = canCaptureDocuments(user);
   async function signOut() {
     // Consultar el estado del editor antes de invalidar la sesion del servidor.
     if (hasUnsavedChanges && !window.confirm('Hay cambios sin guardar. ¿Cerrar sesión?')) return;
@@ -25,8 +24,8 @@ export default function AppLayout() {
     <nav className="main-nav" aria-label="Navegación principal">
       <NavLink end to="/"><LayoutDashboard size={18} />Inicio</NavLink>
       <NavLink to="/pat"><FileText size={18} />PAT</NavLink>
-      <NavLink to={canCapture ? '/informe-trimestral' : '/informe-trimestral/entregas'}><FileText size={18} />Informe Trimestral</NavLink>
-      <NavLink to="/seguimiento"><LayoutDashboard size={18} />{user.is_superuser || user.planning_access ? 'Planeación' : 'Entregas'}</NavLink>
+      <NavLink to="/informe-trimestral"><FileText size={18} />Informe Trimestral</NavLink>
+      {canCaptureDocuments(user) && <NavLink to="/seguimiento"><LayoutDashboard size={18} />Entregas</NavLink>}
       <NavLink to="/registros"><FolderOpen size={18} />Mis documentos</NavLink>
       <span className="department" title="Área de adscripción">{user.department_name || 'Sin área asignada'}</span>
     </nav>

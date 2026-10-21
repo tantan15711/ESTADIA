@@ -29,8 +29,9 @@ export function localDateTime(value) {
 export const dateLabel = (value) => value ? new Date(value).toLocaleString('es-MX', { timeZone: 'America/Mexico_City', hour12: false }) : 'Sin entrega';
 
 /** CSV de la vista filtrada. Escapa comillas y neutraliza formulas de hojas de calculo. */
-export function exportRows(rows) {
-  downloadCSV('seguimiento-sgoe.csv', [['Persona', 'Área', 'Periodo', 'Estado', 'Primer envío UTC', 'Último envío UTC', 'Retraso'],
+export function exportRows(rows, kind = '') {
+  const filename = { pat: 'seguimiento-pat.csv', report: 'seguimiento-informe-trimestral.csv' }[kind] || 'seguimiento-sgoe.csv';
+  downloadCSV(filename, [['Persona', 'Área', 'Periodo', 'Estado', 'Primer envío UTC', 'Último envío UTC', 'Retraso'],
     ...rows.map((r) => [r.owner_name, r.department, r.label, r.state_label, r.first_submitted_at, r.submitted_at, r.late || r.overdue ? 'Sí' : 'No'])]);
 }
 

@@ -1,11 +1,21 @@
 /** Pruebas puras sin navegador ni cuenta; ejecutar con node --test. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fromServer, toPayload, newPlan, newAction, wordCount, inQuarter, institutionalYear } from './model.js';
+import { fromServer, toPayload, newPlan, newAction, wordCount, inQuarter, institutionalYear, achievementGuidance } from './model.js';
 
 test('el ejercicio institucional respeta la fecha de Ciudad de México', () => {
   assert.equal(institutionalYear(new Date('2027-01-01T03:00:00Z')), 2026);
   assert.equal(institutionalYear(new Date('2027-01-01T07:00:00Z')), 2027);
+  assert.equal(newPlan({}).year, institutionalYear());
+});
+
+test('la guía de logros usa el mismo ejercicio del PAT y conserva el texto de Word', () => {
+  const text = achievementGuidance(2027);
+  assert.match(text, /resultados alcanzados durante 2027/);
+  assert.match(text, /párrafos de máximo 100 palabras/);
+  assert.match(text, /tablas, gráficas, notas a pie de página, anexos/);
+  assert.match(text, /figuras y anexos no se contabilizará/);
+  assert.doesNotMatch(text, /2025|2026/);
 });
 
 test('el cargo institucional no se confunde con el área de adscripción', () => {

@@ -115,6 +115,34 @@ class DraftTests(TestCase):
         self.assertEqual(response.status_code, 403)
         self.assertFalse(Record.objects.filter(owner=senior).exists())
 
+    def test_planning_roles_cannot_create_report_but_can_consult(self):
+        auxiliary = User.objects.create_user('auxiliar-informe', role=User.Role.ASSISTANT,
+                                              planning_access=True, department=self.department)
+        for user in (self.admin, auxiliary):
+            with self.subTest(role=user.role):
+                self.client.force_authenticate(user)
+                response = self.client.post('/api/v1/records/', self.payload(), format='json')
+                self.assertEqual(response.status_code, 403)
+                self.assertFalse(Record.objects.filter(owner=user).exists())
+                self.assertEqual(self.client.get('/api/v1/records/').status_code, 200)
+
+    def test_director_can_create_own_report(self):
+        self.client.force_authenticate(self.director)
+        response = self.client.post('/api/v1/records/', self.payload(), format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(Record.objects.get(pk=response.data['id']).owner, self.director)
+
+    def test_list_filters_report_by_person_area_and_quarter(self):
+        self.owner.first_name = 'Ana'
+        self.owner.last_name = 'Pérez'
+        self.owner.save(update_fields=['first_name', 'last_name'])
+        self.client.force_authenticate(self.admin)
+        url = '/api/v1/records/?form=informe-trimestral&year=2026&period=1'
+        self.assertEqual(self.client.get(f'{url}&search=Ana%20P%C3%A9rez').data['count'], 1)
+        self.assertEqual(self.client.get(f'{url}&search=Planeaci%C3%B3n%20Educativa').data['count'], 1)
+        self.assertEqual(self.client.get(url.replace('period=1', 'period=2')).data['count'], 0)
+        self.assertEqual(self.client.get('/api/v1/records/?period=5').status_code, 400)
+
     def test_workers_cannot_see_colleagues_or_other_departments(self):
         for user in [self.colleague, self.outsider]:
             self.client.force_authenticate(user)

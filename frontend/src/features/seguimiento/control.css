@@ -17,6 +17,7 @@
 .control-tabs button{border:0;border-radius:0;border-bottom:3px solid transparent;background:transparent;padding:12px 14px}
 .control-tabs button[aria-selected=true]{border-bottom-color:var(--green);color:var(--green);font-weight:700}
 .control-filters,.control-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;margin-bottom:20px}
+.control-filters-annual{grid-template-columns:repeat(2,minmax(0,1fr))}
 .control-filters label:last-child{min-width:0}.control-grid{border:0;padding:16px 0}
 .control-wide{grid-column:1/-1}.control-grid label+label{margin-top:0}
 .control-check{display:flex;align-items:center;gap:9px;font-weight:400;min-height:42px}
@@ -38,4 +39,4 @@
 .main-nav{flex-wrap:wrap;column-gap:20px}.control-page .table-scroll{max-width:100%}
 .annual-assessment-form{border-top:1px solid var(--line);margin-top:22px;padding-top:18px;max-width:680px;display:grid;gap:14px}.annual-assessment-form h3,.annual-assessment-form p{margin:0}.annual-assessment-form label{display:grid;gap:6px}.annual-assessment-form textarea{min-height:90px}.annual-assessment-form .control-actions{margin:0}.control-page .records-table td small{display:block;margin-top:4px;white-space:normal}
 .annual-assessment-table{min-width:1050px}.annual-assessment-table td:nth-child(3){min-width:100px;white-space:nowrap}
-@media(max-width:700px){.control-grid,.control-filters{grid-template-columns:1fr}.control-totals{grid-template-columns:repeat(2,minmax(0,1fr))}.control-review{grid-template-columns:1fr;gap:12px}.control-tabs button{font-size:12px;padding:10px}.control-actions{align-items:stretch}.control-actions button{max-width:100%;white-space:normal}.report-entry{padding:12px}.control-page .records-table{min-width:660px}}
+@media(max-width:700px){.control-grid,.control-filters,.control-filters-annual{grid-template-columns:1fr}.control-totals{grid-template-columns:repeat(2,minmax(0,1fr))}.control-review{grid-template-columns:1fr;gap:12px}.control-tabs button{font-size:12px;padding:10px}.control-actions{align-items:stretch}.control-actions button{max-width:100%;white-space:normal}.report-entry{padding:12px}.control-page .records-table{min-width:660px}}

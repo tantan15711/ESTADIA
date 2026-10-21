@@ -19,7 +19,14 @@
 .sheet-actions .alignment-col { width:8%; }.sheet-actions .action-col { width:20%; }.sheet-actions .month-col { width:2.2%; }.sheet-actions .unit-col { width:8%; }.sheet-actions .quantity-col { width:11%; }.sheet-actions .progress-col { width:10.6%; }
 .sheet-actions input:not([type=checkbox]),.sheet-actions textarea,.sheet-actions select { border:1px solid #c3cdc8; border-radius:0; padding:4px 2px; font-size:12px; margin:0; width:100%; }
 .sheet-actions textarea { min-height:145px; }
-.sheet-actions td.scheduled { background:#69245f; }
+.sheet-actions .unit-cell { overflow-wrap:normal; word-break:normal; }
+.sheet-actions .unit-cell textarea { writing-mode:vertical-rl; text-orientation:mixed; white-space:pre-wrap; resize:vertical; }
+.sheet-actions .quantity-cell { position:relative; padding:0; }
+.sheet-actions .quantity-stack { position:absolute; inset:0; display:grid; grid-template-rows:1fr 1fr; }
+.sheet-actions .quantity-stack>div { display:flex; justify-content:center; align-items:center; padding:3px; }
+.sheet-actions .quantity-stack>div:first-child { border-bottom:1px solid #333; }
+.sheet-actions .quantity-stack input { min-height:28px; height:28px; }
+.sheet-actions td.scheduled { background:linear-gradient(to bottom,#69245f 50%,#fff 50%); }
 .sheet-actions input[type=checkbox] { width:16px; height:16px; margin:auto; accent-color:#69245f; padding:0; }
 .sheet-actions .sheet-unavailable { font-size:11px; color:#6b6b6b; padding:12px 3px; }
 .sheet-actions .sheet-archive { min-height:28px; width:28px; height:28px; margin-top:5px; float:right; }

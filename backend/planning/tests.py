@@ -116,6 +116,30 @@ class PatTests(TestCase):
         self.assertEqual(response.status_code, 403)
         self.assertFalse(AnnualPlan.objects.filter(owner=senior).exists())
 
+    def test_planning_roles_cannot_create_pat_but_can_consult(self):
+        self.auxiliary.planning_access = True
+        self.auxiliary.save(update_fields=['planning_access'])
+        for user in (self.admin, self.auxiliary):
+            with self.subTest(role=user.role):
+                self.client.force_authenticate(user)
+                response = self.client.post('/api/v1/annual-plans/', {'year': 2027}, format='json')
+                self.assertEqual(response.status_code, 403)
+                self.assertFalse(AnnualPlan.objects.filter(owner=user).exists())
+                self.assertEqual(self.client.get('/api/v1/annual-plans/').status_code, 200)
+
+    def test_director_can_create_own_pat(self):
+        self.client.force_authenticate(self.director)
+        response = self.client.post('/api/v1/annual-plans/', {'year': 2027}, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(AnnualPlan.objects.get(pk=response.data['id']).owner, self.director)
+
+    def test_list_searches_responsible_and_area_for_shared_overview(self):
+        self.create()
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.get('/api/v1/annual-plans/?search=Ana%20P%C3%A9rez').data['count'], 1)
+        self.assertEqual(self.client.get('/api/v1/annual-plans/?search=Planeaci%C3%B3n%20PAT').data['count'], 1)
+        self.assertEqual(self.client.get('/api/v1/annual-plans/?search=otra').data['count'], 0)
+
     def test_printed_names_come_from_profiles_not_client(self):
         self.owner.department_text = 'Departamento de Planeación'
         self.owner.save(update_fields=['department_text'])
@@ -153,6 +177,16 @@ class PatTests(TestCase):
         self.assertEqual(self.client.get(url, {'version': 1}).status_code, 404)
         self.client.force_authenticate(None)
         self.assertEqual(self.client.get(url, {'version': 1}).status_code, 403)
+
+    def test_pdf_unit_is_vertical_and_zero_actual_is_visible(self):
+        from decimal import Decimal
+        from .pdf import RotatedUnit, decimal_text, quantity_cell
+
+        width, height = RotatedUnit('Documento PAT 2025').wrap(41, 300)
+        self.assertGreater(height, width)
+        self.assertEqual(quantity_cell('1', 0, 62)._cellvalues[1][0].text, '0')
+        self.assertEqual(decimal_text(Decimal('0.00')), '0')
+        self.assertEqual(decimal_text(Decimal('1.00')), '1')
 
     def test_pdf_long_content_paginates_and_escapes_markup(self):
         plan = self.create(actions=[{'description': ('Actividad <b>literal</b> & seguimiento. ' * 120), 'months': [12]}])

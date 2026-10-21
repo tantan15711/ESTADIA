@@ -1,13 +1,14 @@
 """API de catalogos y borradores con permisos, transacciones y version optimista."""
 
 from django.db import transaction
-from django.db.models import F
+from django.db.models import F, Q
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
 from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.exceptions import APIException, PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from accounts.permissions import can_capture_documents
 from .models import AuditEvent, FormDefinition, Record
 from .deletion import delete_draft
 from .permissions import RecordPermission, visible_records
@@ -40,7 +41,7 @@ class FormDefinitionViewSet(viewsets.ReadOnlyModelViewSet):
 
 
 @extend_schema_view(list=extend_schema(parameters=[
-    OpenApiParameter('form', str), OpenApiParameter('year', int), OpenApiParameter('search', str),
+    OpenApiParameter('form', str), OpenApiParameter('year', int), OpenApiParameter('period', int), OpenApiParameter('search', str),
 ]))
 class RecordViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.CreateModelMixin,
                     mixins.UpdateModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):
@@ -72,16 +73,29 @@ class RecordViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cre
                 if not 2000 <= year <= 2100:
                     raise serializers.ValidationError({'year': 'Usa un ejercicio entre 2000 y 2100.'})
                 queryset = queryset.filter(year=year)
-            if params.get('search'):
-                queryset = queryset.filter(title__icontains=params['search'][:180])
+            if params.get('period'):
+                try:
+                    period = int(params['period'])
+                except ValueError:
+                    raise serializers.ValidationError({'period': 'Usa un trimestre numérico.'})
+                if not 1 <= period <= 4:
+                    raise serializers.ValidationError({'period': 'Usa un trimestre entre 1 y 4.'})
+                queryset = queryset.filter(period=period)
+            for term in params.get('search', '')[:150].split():
+                queryset = queryset.filter(Q(title__icontains=term) |
+                                           Q(owner__username__icontains=term) |
+                                           Q(owner__first_name__icontains=term) |
+                                           Q(owner__last_name__icontains=term) |
+                                           Q(department__name__icontains=term) |
+                                           Q(department_text__icontains=term))
         return queryset
 
     @transaction.atomic
     def perform_create(self, serializer):
         """Asigna identidad del servidor y guarda borrador/auditoria de forma atomica."""
         user = self.request.user
-        if user.role == 'jefe_superior' and not user.is_superuser:
-            raise PermissionDenied('El jefe superior solo valida entregas; no presenta informes propios.')
+        if not can_capture_documents(user):
+            raise PermissionDenied('Este perfil solo consulta y revisa entregas; no presenta informes propios.')
         from oversight.services import guard_new_work
         data = serializer.validated_data
         if not assigned_report_can_continue(user, data['form'].pk, data['year'], data['period']):

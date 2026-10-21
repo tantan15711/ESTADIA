@@ -51,6 +51,13 @@ export function wordCount(text) {
   return text.trim() ? text.trim().split(/\s+/u).length : 0;
 }
 
+export function achievementGuidance(year) {
+  return `El texto deberá hacer referencia a los logros o resultados alcanzados durante ${year}. `
+    + 'Se pueden incluir el número de logros que se consideren relevantes, pero cada logro o resultado debe integrarse en párrafos de máximo 100 palabras. '
+    + 'Cuando se estime necesario, podrán incorporarse las tablas, gráficas, notas a pie de página, anexos y demás elementos que proporcione mayor claridad a la interpretación del texto. '
+    + 'El texto de las figuras y anexos no se contabilizará para el límite de extensión de las secciones.';
+}
+
 /** Un mes tiene un unico trimestre; una accion puede aparecer en varios trimestres. */
 export function inQuarter(action, quarter) {
   return action.months.some((month) => Math.ceil(month / 3) === quarter);

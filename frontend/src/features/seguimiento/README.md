@@ -1,12 +1,17 @@
 # Seguimiento institucional
 
 Modulo compartido por Planeacion y las bandejas personales. ControlPage es el
-inicio del Titular de Planeación o auxiliar autorizado; todos pueden abrir /seguimiento con
-el alcance que Django les conceda. La ruta /informe-trimestral filtra este modulo.
+inicio de los perfiles que no capturan formatos. Para ellos, /seguimiento
+redirige a Inicio conservando la consulta de entrega; los perfiles que capturan
+mantienen Entregas como apartado independiente. Quienes no capturan usan la misma
+vista en /pat y /informe-trimestral, filtrada por tipo de entrega. Ambas muestran
+Entregas, Documentos guardados y Prórrogas. Los documentos guardados se consultan
+por la API propia de cada formato, incluso si aún no tienen entrega asignada.
 
 | Archivo | Responsabilidad |
 | --- | --- |
 | ControlPage.jsx | Datos, filtros, secciones y seleccion de entrega |
+| SavedDocumentsPanel.jsx | Archivo paginado del formato seleccionado |
 | ReportSummary.jsx | Grafica accesible y tabla de informes por persona |
 | summary.js | Conteos puros, filtros y porcentajes sin duplicar reenvios |
 | summary.test.js | Denominadores, ausencia de asignaciones e identidad por ID |

@@ -6,13 +6,14 @@ PDF exporta la versión guardada. No hay firma electrónica.
 
 from django.shortcuts import get_object_or_404
 from django.http import HttpResponse
-from django.db.models import Prefetch
+from django.db.models import Prefetch, Q
 from drf_spectacular.utils import extend_schema, extend_schema_view, OpenApiParameter
 from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
+from accounts.permissions import can_capture_documents
 from forms_app.permissions import RecordPermission, visible_records
 from forms_app.deletion import delete_draft
 from .models import AlignmentReference, AnnualPlan, PlannedAction
@@ -63,14 +64,17 @@ class AnnualPlanViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
             params = self.request.query_params
             if params.get('year'):
                 result = result.filter(year=parse_integer(params['year'], 'year', 2000, 2100))
-            if params.get('search'):
-                result = result.filter(responsible_name__icontains=params['search'][:150])
+            for term in params.get('search', '')[:150].split():
+                result = result.filter(Q(responsible_name__icontains=term) |
+                                       Q(owner__username__icontains=term) |
+                                       Q(department__name__icontains=term) |
+                                       Q(department_text__icontains=term))
         return result
 
     def perform_create(self, serializer):
         """No aceptar propietario ni área de adscripción enviados por React."""
-        if self.request.user.role == 'jefe_superior' and not self.request.user.is_superuser:
-            raise PermissionDenied('El jefe superior solo valida entregas; no presenta PAT propio.')
+        if not can_capture_documents(self.request.user):
+            raise PermissionDenied('Este perfil solo consulta y revisa entregas; no presenta PAT propio.')
         if not self.request.user.department_id:
             raise PermissionDenied('Solicita al Titular de Planeación que te asigne un área de adscripción.')
         serializer.instance = create_plan(serializer.validated_data, self.request.user)
