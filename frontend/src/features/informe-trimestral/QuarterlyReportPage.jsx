@@ -130,9 +130,9 @@ export default function QuarterlyReportPage() {
     const token = ++syncToken.current;
     setPatState((current) => ({ ...current, status: 'loading', message: '' }));
     try {
-      const list = await patApi.list({ year, search: '', page: 1 });
+      const list = await patApi.listAll({ year, search: '' });
       // Solo el PAT propio: Django ya limita el listado, pero un director o superadmin ve más de uno.
-      const mine = list.results
+      const mine = list
         .filter((plan) => Number(plan.year) === Number(year) && (plan.owner === undefined ? plan.can_edit : String(plan.owner) === String(user.id)))
         .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
       if (token !== syncToken.current) return;
