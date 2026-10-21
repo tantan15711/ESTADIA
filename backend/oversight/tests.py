@@ -5,8 +5,11 @@ from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 from accounts.models import Department, User
+from forms_app.models import FormDefinition, Record
+from forms_app.registry import FORM_DEFINITIONS
 from planning.models import AnnualPlan, PlannedAction, ActionMonth
 from .models import ReportingWindow, Obligation, Extension, WorkflowEvent
+from .services import overdue
 
 
 class ControlTests(TestCase):
@@ -72,6 +75,65 @@ class ControlTests(TestCase):
             self.assertEqual(response.status_code, 403)
         self.assertEqual(self.change('reopen', self.admin, 'Corrección institucional').status_code, 200)
 
+    def test_annual_action_fulfillment_is_a_manual_audited_decision(self):
+        self.item.state = 'accepted'
+        self.item.save(update_fields=['state'])
+        path = f'action-assessments/{self.activity.pk}'
+        data = {'version': 0, 'fulfilled': True, 'reason': 'Evidencia revisada por Planeación'}
+        self.assertEqual(self.post(path, data, self.worker).status_code, 403)
+        self.assertEqual(self.post(path, data, self.aux).status_code, 403)
+        self.assertEqual(self.post(path, {**data, 'reason': '   '}, self.admin).status_code, 400)
+        first = self.post(path, data, self.admin)
+        self.assertEqual(first.status_code, 200, first.data)
+        self.assertEqual(first.data['realized'], 0)
+        self.assertEqual(self.post(path, data, self.admin).status_code, 409)
+
+        self.client.force_authenticate(self.admin)
+        metric = self.client.get('/api/v1/control/').data['action_metrics'][0]
+        self.assertTrue(metric['assessment']['fulfilled'])
+        self.assertFalse(metric['assessment']['stale'])
+        report = self.report()
+        report.state = 'accepted'
+        report.submitted_at = self.now
+        report.entries = self.entries()
+        report.save()
+        metric = self.client.get('/api/v1/control/').data['action_metrics'][0]
+        self.assertTrue(metric['assessment']['stale'])
+        second = self.post(path, {'version': 1, 'fulfilled': False, 'reason': 'Resultado insuficiente'}, self.admin)
+        self.assertEqual(second.status_code, 200, second.data)
+        metric = self.client.get('/api/v1/control/').data['action_metrics'][0]
+        self.assertFalse(metric['assessment']['fulfilled'])
+        self.assertFalse(metric['assessment']['stale'])
+        self.assertEqual(WorkflowEvent.objects.filter(action='action_assessed').count(), 2)
+
+    def test_annual_evaluation_opens_only_after_accepted_fourth_report(self):
+        self.item.state = 'accepted'
+        self.item.save()
+        url = f'/api/v1/annual-plans/{self.plan.pk}/evaluation/'
+        payload = {'version': self.plan.version, 'evaluation_achievements': ['Meta cumplida'],
+                   'evaluation_causes': '', 'next_year_decisions': 'Continuar'}
+        self.client.force_authenticate(self.worker)
+        self.assertEqual(self.client.post(url, payload, format='json').status_code, 403)
+        self.window.evaluation_open = True
+        self.window.save()
+        self.assertEqual(self.client.post(url, payload, format='json').status_code, 403)
+        final_window = ReportingWindow.objects.create(kind='report', year=self.year, quarter=4,
+            opens_at=self.now-timedelta(days=2), closes_at=self.now+timedelta(days=2),
+            evaluation_date=timezone.localdate())
+        report = Obligation.objects.create(window=final_window, owner=self.worker, department=self.area,
+            supervisor=self.boss, plan=self.plan, state='accepted', entries=[{
+                'action': str(self.activity.pk), 'realized': '2.00'}])
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.post(url, payload, format='json').status_code, 403)
+        self.client.force_authenticate(self.worker)
+        response = self.client.post(url, payload, format='json')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['evaluation_year'], self.year)
+        self.assertEqual(response.data['evaluation_progress'][0]['percentage'], 50)
+        self.assertEqual(self.client.post(url, payload, format='json').status_code, 409)
+        self.assertEqual(AnnualPlan.objects.get(pk=self.plan.pk).evaluation_causes, '')
+        self.assertEqual(report.state, 'accepted')
+
     def test_deadline_extension_and_audit(self):
         self.window.opens_at = self.now-timedelta(days=3)
         self.window.closes_at = self.now-timedelta(days=1)
@@ -84,6 +146,56 @@ class ControlTests(TestCase):
         self.assertEqual(self.post(f'extensions/{response.data["id"]}/decide', data, self.admin).status_code, 200)
         self.assertEqual(self.change('submit').status_code, 200)
         self.assertEqual(WorkflowEvent.objects.filter(action='extension_decided').count(), 1)
+
+    def test_exemption_is_admin_only_and_excluded_from_overdue(self):
+        item = self.report(closed=True)
+        payload = {'version': item.version, 'reason': 'Contratación posterior al trimestre'}
+        self.assertEqual(self.post(f'exemptions/{item.pk}', payload, self.worker).status_code, 403)
+        exempted = self.post(f'exemptions/{item.pk}', payload, self.admin)
+        self.assertEqual(exempted.status_code, 200, exempted.data)
+        self.assertEqual(exempted.data['state'], 'exempt')
+        self.assertFalse(exempted.data['overdue'])
+        self.assertFalse(exempted.data['can_submit'])
+        self.assertFalse(any(o.pk == item.pk for o in overdue(self.worker)))
+        self.assertEqual(self.post(f'exemptions/{item.pk}', payload, self.admin).status_code, 409)
+        revoked = self.post(f'exemptions/{item.pk}', {'version': exempted.data['version'],
+            'reason': 'Resolución corregida', 'revoke': True}, self.admin)
+        self.assertEqual(revoked.data['state'], 'draft')
+        self.assertTrue(revoked.data['overdue'])
+        self.assertEqual(WorkflowEvent.objects.filter(obligation=item, action='exempted').count(), 1)
+
+    def test_old_report_needs_individual_historical_permission(self):
+        old_year = self.year - 1
+        old_plan = AnnualPlan.objects.create(owner=self.worker, department=self.area, year=old_year)
+        old_action = PlannedAction.objects.create(plan=old_plan, number=1, description='Actividad anterior',
+            unit='Eventos', planned_quantity=1)
+        ActionMonth.objects.create(action=old_action, month=1)
+        old_pat_window = ReportingWindow.objects.create(kind='pat', year=old_year, quarter=0,
+            opens_at=self.now-timedelta(days=3), closes_at=self.now-timedelta(days=1),
+            evaluation_date=timezone.localdate())
+        Obligation.objects.create(window=old_pat_window, owner=self.worker, department=self.area,
+            supervisor=self.boss, plan=old_plan, state='accepted')
+        old_report_window = ReportingWindow.objects.create(kind='report', year=old_year, quarter=1,
+            opens_at=self.now-timedelta(days=3), closes_at=self.now-timedelta(days=1),
+            evaluation_date=timezone.localdate())
+        report = Obligation.objects.create(window=old_report_window, owner=self.worker, department=self.area,
+            supervisor=self.boss, plan=old_plan, entries=[{
+                'id': str(uuid4()), 'action': str(old_action.pk), 'description': 'Actividad anterior',
+                'unit': 'Eventos', 'realized': '1.00', 'performed_on': f'{old_year}-02-01',
+                'explanation': '', 'government_candidate': False,
+            }])
+        self.assertEqual(self.change('submit', item=report).status_code, 403)
+        grant = {'version': report.version, 'until': (self.now+timedelta(days=2)).isoformat(),
+                 'reason': 'Autorización de regularización'}
+        self.assertEqual(self.post(f'historical-access/{report.pk}', grant, self.boss).status_code, 403)
+        allowed = self.post(f'historical-access/{report.pk}', grant, self.admin)
+        self.assertEqual(allowed.status_code, 200, allowed.data)
+        self.assertEqual(allowed.data['submission_block_reason'], '')
+        sent = self.change('submit', item=report)
+        self.assertEqual(sent.status_code, 200, sent.data)
+        self.assertTrue(sent.data['late'])
+        self.assertEqual(self.post(f'historical-access/{report.pk}', {
+            'version': sent.data['version'], 'until': None, 'reason': 'Cerrar acceso'}, self.admin).status_code, 400)
 
     def test_overdue_block_allows_regularization(self):
         item = self.report(closed=True)
@@ -109,17 +221,146 @@ class ControlTests(TestCase):
         self.item.save()
         self.assertEqual(self.save_report(item).status_code, 400)
 
+    def test_later_quarter_waits_for_earlier_assigned_report(self):
+        self.item.state = 'accepted'
+        self.item.save()
+        first_window = ReportingWindow.objects.create(kind='report', year=self.year, quarter=1,
+            opens_at=self.now-timedelta(days=2), closes_at=self.now+timedelta(days=2),
+            evaluation_date=timezone.localdate())
+        later_window = ReportingWindow.objects.create(kind='report', year=self.year, quarter=2,
+            opens_at=self.now-timedelta(days=2), closes_at=self.now+timedelta(days=2),
+            evaluation_date=timezone.localdate())
+        first = Obligation.objects.create(window=first_window, owner=self.worker, department=self.area,
+            supervisor=self.boss, plan=self.plan)
+        later = Obligation.objects.create(window=later_window, owner=self.worker, department=self.area,
+            supervisor=self.boss, plan=self.plan, entries=[{'id': str(uuid4())}])
+        response = self.change('submit', item=later)
+        self.assertEqual(response.status_code, 403)
+        self.assertIn('trimestre anterior', str(response.data))
+        first.state = 'boss'
+        first.save()
+        # Ya presentado, aunque siga en revisión, no bloquea el siguiente.
+        from .services import submission_block_reason
+        self.assertEqual(submission_block_reason(later), '')
+
     def test_conflict_does_not_overwrite(self):
         response = self.post(f'transitions/{self.item.id}', {'version': 99, 'action': 'submit'})
         self.assertEqual(response.status_code, 409)
         self.item.refresh_from_db()
         self.assertEqual(self.item.state, 'draft')
 
-    def test_auxiliary_monitors_but_cannot_approve_or_configure(self):
+    def test_auxiliary_monitors_but_cannot_approve_before_planning_or_configure(self):
         self.client.force_authenticate(self.aux)
         self.assertEqual(len(self.client.get('/api/v1/control/').data['obligations']), 1)
         self.assertEqual(self.change('approve', self.aux).status_code, 403)
-        self.assertEqual(self.post('windows', {}, self.aux).status_code, 403)
+        blocked = self.post('windows', {}, self.aux)
+        self.assertEqual(blocked.status_code, 403)
+        self.assertIn('Titular de Planeación', str(blocked.data))
+
+    def test_monitored_auxiliary_can_accept_pat_but_unmonitored_cannot(self):
+        unmonitored = User.objects.create_user('aux-sin-monitoreo', role='auxiliar', department=self.area)
+        self.assertEqual(self.change('submit').status_code, 200)
+        self.assertEqual(self.change('approve', self.boss).data['state'], 'planning')
+        self.assertEqual(self.change('approve', unmonitored).status_code, 404)
+        self.client.force_authenticate(self.aux)
+        pending = self.client.get('/api/v1/control/').data['obligations'][0]
+        self.assertTrue(pending['can_approve'])
+        accepted = self.change('approve', self.aux)
+        self.assertEqual(accepted.status_code, 200, accepted.data)
+        self.assertEqual(accepted.data['state'], 'accepted')
+        self.assertEqual(accepted.data['approved_by_role'], 'Auxiliar de Planeación')
+        event = WorkflowEvent.objects.filter(obligation=self.item, action='approve').first()
+        self.assertEqual(event.actor_id, self.aux.pk)
+        self.assertEqual(event.snapshot['approved_as'], 'auxiliar')
+        self.assertEqual(self.change('approve', self.admin).status_code, 403)
+        self.aux.role = 'trabajador'
+        self.aux.planning_access = False
+        self.aux.save(update_fields=['role', 'planning_access'])
+        self.client.force_authenticate(self.admin)
+        retained = self.client.get('/api/v1/control/').data['obligations'][0]
+        self.assertEqual(retained['approved_by_role'], 'Auxiliar de Planeación')
+
+    def test_action_feedback_and_auxiliary_return(self):
+        self.assertEqual(self.change('submit').status_code, 200)
+        self.assertEqual(self.change('approve', self.boss).status_code, 200)
+        self.item.refresh_from_db()
+        url = f'transitions/{self.item.pk}'
+        invalid = self.post(url, {'version': self.item.version, 'action': 'return',
+            'issues': [{'target_id': str(uuid4()), 'comment': 'Corregir'}]}, self.aux)
+        self.assertEqual(invalid.status_code, 400)
+        unmonitored = User.objects.create_user('aux-sin-acceso', role='auxiliar', department=self.area)
+        self.assertEqual(self.change('approve', unmonitored).status_code, 404)
+        response = self.post(url, {'version': self.item.version, 'action': 'return',
+            'issues': [{'target_id': str(self.activity.pk), 'comment': 'Revisar la meta'}]}, self.aux)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['state'], 'correction')
+        self.assertEqual(response.data['history'][0]['snapshot']['issues'][0]['comment'], 'Revisar la meta')
+        self.assertEqual(response.data['history'][0]['actor__username'], self.aux.username)
+        self.assertEqual(self.change('submit').status_code, 200)
+        self.assertEqual(self.change('approve', self.boss).status_code, 200)
+        accepted = self.change('approve', self.admin)
+        self.assertEqual(accepted.data['state'], 'accepted')
+        self.assertEqual(accepted.data['approved_by_role'], 'Titular de Planeación')
+
+    def test_pat_action_feedback_reaches_its_editor(self):
+        self.assertEqual(self.change('submit').status_code, 200)
+        self.item.refresh_from_db()
+        response = self.post(f'transitions/{self.item.pk}', {'version': self.item.version, 'action': 'return',
+            'issues': [{'target_id': str(self.activity.pk), 'comment': 'Ajusta la meta anual'}]}, self.boss)
+        self.assertEqual(response.status_code, 200, response.data)
+        self.client.force_authenticate(self.worker)
+        plan = self.client.get(f'/api/v1/annual-plans/{self.plan.pk}/').data
+        self.assertEqual(plan['review_feedback']['issues'][0]['comment'], 'Ajusta la meta anual')
+        self.assertTrue(plan['can_edit'])
+
+    def test_saved_quarterly_form_prepares_one_official_delivery_and_keeps_received_version(self):
+        item = self.report()
+        definition = next(data for data in FORM_DEFINITIONS if data['code'] == 'informe-trimestral')
+        form = FormDefinition.objects.create(**definition)
+        entry_id = str(uuid4())
+        action = {'entry_id': entry_id, 'in_pat': 'si', 'pat_action_id': str(self.activity.pk),
+                  'pat_action': 'Actividad', 'unit': 'Eventos', 'planned': '2', 'done': '2',
+                  'done_date': str(timezone.localdate()), 'description': 'Dos eventos realizados',
+                  'shortfall_reason': '', 'impact': 'Mejor atención', 'highlight': 'si',
+                  'evidence_url': 'https://drive.google.com/file/d/ejemplo'}
+        record = Record.objects.create(form=form, owner=self.worker, department=self.area,
+            year=self.year, period=self.quarter, title='Informe de prueba', schema_version=form.schema_version,
+            data={'pat_plan_id': str(self.plan.pk), 'actions': [action]})
+        url = f'prepare-record/{record.pk}'
+        payload = {'record_version': record.version, 'obligation_version': item.version}
+        self.assertEqual(self.post(url, payload, self.other).status_code, 404)
+        self.assertEqual(self.post(url, {**payload, 'record_version': 9}).status_code, 409)
+        prepared = self.post(url, payload)
+        self.assertEqual(prepared.status_code, 200, prepared.data)
+        self.assertEqual(str(prepared.data['source_record']), str(record.pk))
+        self.assertEqual(prepared.data['entries'][0]['id'], entry_id)
+        self.assertEqual(prepared.data['entries'][0]['impact'], 'Mejor atención')
+        item.refresh_from_db()
+        self.assertEqual(self.post(f'deliveries/{item.pk}', {'version': item.version, 'plan': str(self.plan.pk),
+            'plan_version': self.plan.version, 'entries': self.entries()}).status_code, 400)
+        self.assertEqual(self.change('submit', item=item).status_code, 200)
+        sent = WorkflowEvent.objects.filter(obligation=item, action='submit').first()
+        self.assertEqual(sent.snapshot['record']['data']['actions'][0]['description'], 'Dos eventos realizados')
+        self.client.force_authenticate(self.worker)
+        self.assertFalse(self.client.get(f'/api/v1/records/{record.pk}/').data['can_edit'])
+        self.assertEqual(self.client.patch(f'/api/v1/records/{record.pk}/', {'title': 'Cambio',
+            'version': record.version}, format='json').status_code, 403)
+        item.refresh_from_db()
+        returned = self.post(f'transitions/{item.pk}', {'version': item.version, 'action': 'return',
+            'issues': [{'target_id': entry_id, 'comment': 'Corrige la descripción'}]}, self.boss)
+        self.assertEqual(returned.status_code, 200, returned.data)
+        self.client.force_authenticate(self.worker)
+        detail = self.client.get(f'/api/v1/records/{record.pk}/').data
+        self.assertTrue(detail['can_edit'])
+        self.assertEqual(detail['review_issues'][0]['target_id'], entry_id)
+        updated_data = {**record.data, 'actions': [{**action, 'description': 'Dos eventos corregidos'}]}
+        self.assertEqual(self.client.patch(f'/api/v1/records/{record.pk}/', {'data': updated_data,
+            'version': record.version}, format='json').status_code, 200)
+        item.refresh_from_db(); record.refresh_from_db()
+        again = self.post(url, {'record_version': record.version, 'obligation_version': item.version})
+        self.assertEqual(again.status_code, 200, again.data)
+        self.assertEqual(again.data['entries'][0]['id'], entry_id)
+        self.assertEqual(sent.snapshot['record']['data']['actions'][0]['description'], 'Dos eventos realizados')
 
     def test_no_cross_owner_access_or_role_escalation(self):
         self.other.role = 'superadmin'
@@ -164,39 +405,77 @@ class ControlTests(TestCase):
         self.assertEqual(self.post('windows', {**data, 'id': r.data['id'], 'version': 99}, self.admin).status_code, 409)
         self.assertEqual(self.post('windows', {**data, 'id': r.data['id'], 'version': 1, 'enabled': False}, self.admin).status_code, 200)
 
-    def test_enabling_pat_assigns_active_workers_from_saved_supervisors(self):
+    def test_pat_period_and_bulk_recipients_are_independent(self):
         data = {'kind': 'pat', 'year': self.year + 1, 'quarter': 0,
                 'opens_at': (self.now - timedelta(days=1)).isoformat(),
                 'closes_at': (self.now + timedelta(days=2)).isoformat(),
                 'evaluation_date': timezone.localdate().isoformat(),
                 'report_max_days': 30, 'enabled': True}
-        # No se abre parcialmente un periodo si un trabajador carece de jefe.
-        response = self.post('windows', data, self.admin)
-        self.assertEqual(response.status_code, 400)
-        self.assertIn('worker', str(response.data))
-        self.assertFalse(ReportingWindow.objects.filter(kind='pat', year=self.year + 1).exists())
-
+        window = self.post('windows', data, self.admin)
+        self.assertEqual(window.status_code, 200, window.data)
+        self.assertFalse(Obligation.objects.filter(window_id=window.data['id']).exists())
+        edited = self.post('windows', {**data, 'id': window.data['id'], 'version': 1,
+                                       'report_max_days': 31}, self.admin)
+        self.assertEqual(edited.status_code, 200, edited.data)
+        self.assertFalse(Obligation.objects.filter(window_id=window.data['id']).exists())
+        payload = {'window': window.data['id'], 'version': 2, 'owners': [self.worker.pk, self.other.pk]}
         self.worker.immediate_supervisor = self.boss
         self.worker.save(update_fields=['immediate_supervisor'])
-        draft = self.post('windows', {**data, 'enabled': False}, self.admin)
-        self.assertEqual(draft.status_code, 200)
-        self.assertFalse(Obligation.objects.filter(window_id=draft.data['id']).exists())
+        self.assertEqual(self.post('assign-bulk', payload, self.admin).status_code, 400)
+        self.assertFalse(Obligation.objects.filter(window_id=window.data['id']).exists())
+        first = self.post('assign-bulk', {**payload, 'owners': [self.worker.pk]}, self.admin)
+        self.assertEqual(first.status_code, 200, first.data)
+        self.assertEqual(first.data['created'], 1)
+        self.assertEqual(set(Obligation.objects.filter(window_id=window.data['id']).values_list('owner_id', flat=True)), {self.worker.pk})
 
         self.other.immediate_supervisor = self.boss
         self.other.save(update_fields=['immediate_supervisor'])
-        enabled = self.post('windows', {**data, 'id': draft.data['id'], 'version': 1}, self.admin)
-        self.assertEqual(enabled.status_code, 200, enabled.data)
-        items = Obligation.objects.filter(window_id=draft.data['id'])
+        second = self.post('assign-bulk', payload, self.admin)
+        self.assertEqual(second.status_code, 200, second.data)
+        self.assertEqual(second.data['created'], 1)
+        self.assertEqual(second.data['already_assigned'], 1)
+        items = Obligation.objects.filter(window_id=window.data['id'])
         self.assertEqual(set(items.values_list('owner_id', flat=True)), {self.worker.pk, self.other.pk})
         self.assertTrue(all(item.supervisor_id == self.boss.pk for item in items))
 
-        # Guardar de nuevo no duplica ni altera el jefe histórico.
+        # Repetir la operación no duplica ni cambia el jefe registrado.
         self.worker.immediate_supervisor = self.admin
         self.worker.save(update_fields=['immediate_supervisor'])
-        repeated = self.post('windows', {**data, 'id': draft.data['id'], 'version': 2}, self.admin)
+        repeated = self.post('assign-bulk', payload, self.admin)
         self.assertEqual(repeated.status_code, 200, repeated.data)
+        self.assertEqual(repeated.data['created'], 0)
         self.assertEqual(items.count(), 2)
         self.assertEqual(items.get(owner=self.worker).supervisor_id, self.boss.pk)
+
+    def test_bulk_assignment_validates_roles_version_and_reopens_period(self):
+        window = ReportingWindow.objects.create(kind='report', year=self.year + 1, quarter=1,
+            opens_at=self.now - timedelta(days=1), closes_at=self.now + timedelta(days=2),
+            evaluation_date=timezone.localdate(), enabled=False)
+        payload = {'window': window.pk, 'version': 1, 'owners': [self.worker.pk]}
+        self.assertEqual(self.post('assign-bulk', payload, self.admin).status_code, 400)
+        window.refresh_from_db()
+        self.assertFalse(window.enabled)
+        self.worker.immediate_supervisor = self.boss
+        self.worker.save(update_fields=['immediate_supervisor'])
+        self.assertEqual(self.post('assign-bulk', payload, self.boss).status_code, 403)
+        self.assertEqual(self.post('assign-bulk', {**payload, 'owners': [self.worker.pk, self.worker.pk]}, self.admin).status_code, 400)
+        self.assertEqual(self.post('assign-bulk', {**payload, 'owners': [self.worker.pk, self.aux.pk]}, self.admin).status_code, 400)
+        self.assertEqual(self.post('assign-bulk', {**payload, 'owners': [self.worker.pk, 999999]}, self.admin).status_code, 400)
+        self.assertEqual(self.post('assign-bulk', {**payload, 'supervisor': self.boss.pk}, self.admin).status_code, 400)
+        self.assertFalse(Obligation.objects.filter(window=window).exists())
+        window.refresh_from_db()
+        self.assertFalse(window.enabled)
+
+        self.boss.immediate_supervisor = self.admin
+        self.boss.save(update_fields=['immediate_supervisor'])
+        opened = self.post('assign-bulk', {**payload, 'owners': [self.worker.pk, self.boss.pk]}, self.admin)
+        self.assertEqual(opened.status_code, 200, opened.data)
+        self.assertEqual(opened.data['created'], 2)
+        window.refresh_from_db()
+        self.assertTrue(window.enabled)
+        self.assertEqual(window.version, 2)
+        self.assertEqual(Obligation.objects.get(window=window, owner=self.boss).supervisor_id, self.admin.pk)
+        self.assertEqual(self.post('assign-bulk', payload, self.admin).status_code, 409)
 
     def test_anonymous_denied(self):
         self.assertEqual(self.client.get('/api/v1/control/').status_code, 403)
@@ -316,12 +595,15 @@ class ControlTests(TestCase):
         self.assertEqual(self.save_report(report, corrected).status_code, 200)
         self.assertEqual(self.change('submit', item=report).data['state'], 'boss')
         self.assertEqual(self.change('approve', self.boss, item=report).data['state'], 'planning')
-        self.assertEqual(self.change('approve', self.aux, item=report).status_code, 403)
-        self.assertEqual(self.change('approve', self.admin, item=report).data['state'], 'accepted')
+        accepted = self.change('approve', self.aux, item=report)
+        self.assertEqual(accepted.data['state'], 'accepted')
+        self.assertEqual(accepted.data['approved_by_role'], 'Auxiliar de Planeación')
+        self.assertEqual(self.change('approve', self.admin, item=report).status_code, 403)
 
         self.client.force_authenticate(self.admin)
         data = self.client.get('/api/v1/control/').data
         row = next(item for item in data['obligations'] if item['id'] == report.pk)
+        self.assertEqual(row['approved_by_role'], 'Auxiliar de Planeación')
         self.assertEqual(len(row['submissions']), 2)
         self.assertEqual(data['action_metrics'][0]['percentage'], 50)
         self.assertEqual(len(data['government']), 1)

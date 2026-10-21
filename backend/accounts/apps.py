@@ -5,4 +5,4 @@ from django.apps import AppConfig
 
 class AccountsConfig(AppConfig):
     name = 'accounts'
-    verbose_name = 'Usuarios y departamentos'
+    verbose_name = 'Usuarios y áreas de adscripción'

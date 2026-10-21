@@ -84,7 +84,7 @@ def stationery(c, doc):
 
 def general_table(plan):
     """Mismo orden de las dos filas de datos generales en ambas hojas."""
-    data = [[paragraph('Responsable:', CENTER), paragraph(plan.responsible_name), paragraph('Área/Departamento:', CENTER), paragraph(plan.department.name)],
+    data = [[paragraph('Responsable:', CENTER), paragraph(plan.responsible_name), paragraph('Área/Departamento:', CENTER), paragraph(plan.department_text or plan.department.name)],
             [paragraph('Área de adscripción:', CENTER), paragraph(plan.affiliation), paragraph('Programa de Trabajo:', CENTER), paragraph(plan.year, CENTER)]]
     table = Table(data, colWidths=[125, 237, 126, WIDTH - 488], minRowHeights=[25, 25])
     table.setStyle(TableStyle([

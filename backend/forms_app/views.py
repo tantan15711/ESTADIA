@@ -4,12 +4,23 @@ from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
 from drf_spectacular.utils import OpenApiParameter, extend_schema, extend_schema_view
-from rest_framework import mixins, serializers, viewsets
+from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.exceptions import APIException, PermissionDenied
 from rest_framework.permissions import IsAuthenticated
+from rest_framework.response import Response
 from .models import AuditEvent, FormDefinition, Record
+from .deletion import delete_draft
 from .permissions import RecordPermission, visible_records
 from .serializers import FormDefinitionSerializer, RecordSerializer
+
+
+def assigned_report_can_continue(user, form_id, year, quarter):
+    """An assigned overdue report must remain writable even while new work is blocked."""
+    if form_id != 'informe-trimestral':
+        return False
+    from oversight.models import Obligation
+    return Obligation.objects.filter(owner=user, window__kind='report', window__year=year,
+                                     window__quarter=quarter, state__in=['draft', 'correction']).exists()
 
 
 class Conflict(APIException):
@@ -32,12 +43,12 @@ class FormDefinitionViewSet(viewsets.ReadOnlyModelViewSet):
     OpenApiParameter('form', str), OpenApiParameter('year', int), OpenApiParameter('search', str),
 ]))
 class RecordViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.CreateModelMixin,
-                    mixins.UpdateModelMixin, viewsets.GenericViewSet):
-    """Lista, crea, consulta y actualiza borradores; no admite PUT ni DELETE."""
+                    mixins.UpdateModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):
+    """Lista, crea y edita capturas; DELETE solo retira borradores no enviados."""
 
     serializer_class = RecordSerializer
     permission_classes = [IsAuthenticated, RecordPermission]
-    http_method_names = ['get', 'post', 'patch', 'head', 'options']
+    http_method_names = ['get', 'post', 'patch', 'delete', 'head', 'options']
     queryset = Record.objects.select_related('form', 'owner', 'department')
 
     def get_queryset(self):
@@ -69,11 +80,16 @@ class RecordViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cre
     def perform_create(self, serializer):
         """Asigna identidad del servidor y guarda borrador/auditoria de forma atomica."""
         user = self.request.user
+        if user.role == 'jefe_superior' and not user.is_superuser:
+            raise PermissionDenied('El jefe superior solo valida entregas; no presenta informes propios.')
         from oversight.services import guard_new_work
-        guard_new_work(user)
+        data = serializer.validated_data
+        if not assigned_report_can_continue(user, data['form'].pk, data['year'], data['period']):
+            guard_new_work(user)
         if not user.department_id:
-            raise PermissionDenied('Solicita al administrador que te asigne un departamento.')
+            raise PermissionDenied('Solicita al Titular de Planeación que te asigne un área de adscripción.')
         record = serializer.save(owner=user, department=user.department,
+                                 department_text=user.department_text.strip() or user.department.name,
                                  schema_version=serializer.validated_data['form'].schema_version)
         AuditEvent.objects.create(record=record, actor=user, action='created', version=record.version)
 
@@ -85,7 +101,9 @@ class RecordViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cre
         La instancia se recarga para serializar la version realmente guardada.
         """
         from oversight.services import guard_new_work
-        guard_new_work(self.request.user)
+        record = serializer.instance
+        if not assigned_report_can_continue(self.request.user, record.form_id, record.year, record.period):
+            guard_new_work(self.request.user)
         attrs = dict(serializer.validated_data)
         expected = attrs.pop('version')
         # El WHERE incluye la version: dos solicitudes no pueden sobrescribirla en silencio.
@@ -98,3 +116,18 @@ class RecordViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cre
         serializer.instance.refresh_from_db()
         AuditEvent.objects.create(record=serializer.instance, actor=self.request.user,
                                   action='updated', version=serializer.instance.version)
+
+    @extend_schema(request={'application/json': {'type': 'object', 'required': ['version'],
+                                                  'properties': {'version': {'type': 'integer', 'minimum': 1}}}},
+                   responses={204: None})
+    def destroy(self, request, *args, **kwargs):
+        """Borra un informe propio aún no enviado sin eliminar su entrega esperada."""
+        record = self.get_object()
+        try:
+            version = int(request.data.get('version'))
+        except (ValueError, TypeError):
+            raise serializers.ValidationError({'version': 'Incluye la versión del borrador.'})
+        if version < 1:
+            raise serializers.ValidationError({'version': 'La versión debe ser positiva.'})
+        delete_draft(record, request.user, version)
+        return Response(status=status.HTTP_204_NO_CONTENT)

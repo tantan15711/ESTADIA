@@ -49,3 +49,11 @@ test('conserva personas históricas e identifica por id, no por nombres iguales'
   assert.equal(result.find((p) => p.id === 9).assigned, 1);
   assert.equal(summarizeReports(rows, people, { search: 'Archivo' }).length, 1);
 });
+
+test('una exención no cuenta como incumplimiento ni como entrega esperada', () => {
+  const [person] = summarizeReports([row(1, { state: 'exempt' }), row(2, { state: 'accepted', submitted_at: '2026-07-01T12:00:00Z' })], people);
+  assert.equal(person.exempt, 1);
+  assert.equal(person.assigned, 1);
+  assert.equal(person.not_sent, 0);
+  assert.equal(person.submission_percentage, 100);
+});

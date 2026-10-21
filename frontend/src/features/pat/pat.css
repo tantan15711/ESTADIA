@@ -38,6 +38,8 @@
 .pat-filters { display: grid; grid-template-columns: minmax(150px, 1fr) 140px 44px 44px; gap: 14px; align-items: end; margin-bottom: 24px; }
 .pat-filters button { height: 44px; }
 .pat-table td:first-child { min-width: 110px; }
+.pat-table .draft-delete { color: #a63638; }
+.pat-table .draft-delete:hover:not(:disabled) { background: #fff0f0; }
 @media (max-width: 700px) {
   .pat-save > button { flex: 1 1 100%; }
   .pat-grid, .pat-alignments { grid-template-columns: 1fr; gap: 16px; }

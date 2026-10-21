@@ -57,7 +57,11 @@ test('envío confirmado junto a Guardar PAT y bloqueo posterior', async ({ page 
 
 test('requiere guardar cambios y envía la nueva versión', async ({ page }) => {
   const sends = await editor(page);
-  await page.getByLabel('Responsable', { exact: true }).fill('Nombre corregido');
+  await expect(page.getByLabel('Responsable', { exact: true })).toHaveAttribute('readonly', '');
+  await expect(page.getByLabel('Ejercicio del PAT')).toHaveAttribute('readonly', '');
+  await expect(page.locator('#pat-affiliation')).toHaveAttribute('readonly', '');
+  await page.getByRole('button', { name: 'Agregar acción' }).click();
+  await page.getByLabel('Acción', { exact: true }).fill('Actividad nueva');
   const button = page.getByRole('button', { name: 'Enviar al jefe inmediato', exact: true });
   await expect(button).toBeDisabled();
   await page.getByRole('button', { name: 'Guardar PAT', exact: true }).click();
@@ -84,6 +88,9 @@ for (const status of [400, 409]) {
 
 test('PAT nuevo no se envía y un PAT ajeno no muestra el botón', async ({ page }) => {
   await editor(page, { fresh: true });
+  const currentYear = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Mexico_City', year: 'numeric' }).format(new Date());
+  await expect(page.getByLabel('Ejercicio del PAT')).toHaveValue(currentYear);
+  await expect(page.getByLabel('Ejercicio del PAT')).toHaveAttribute('readonly', '');
   await expect(page.getByRole('button', { name: 'Enviar al jefe inmediato', exact: true })).toBeDisabled();
   await page.unrouteAll({ behavior: 'wait' });
   await editor(page, { owner: 2 });

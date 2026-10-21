@@ -2,9 +2,12 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Plus, Search, RefreshCw } from 'lucide-react';
 import { formsApi, recordsApi } from '../../api/client';
+import { useAuth } from '../../auth/AuthContext';
+import { canCaptureDocuments } from '../../auth/permissions';
 
 /** Listado paginado del ambito autorizado; filtros aplicados al enviar el formulario. */
 export default function RecordsPage() {
+  const { user } = useAuth();
   const [forms, setForms] = useState([]);
   const [filters, setFilters] = useState({ search: '', form: '', year: '', page: 1 });
   const [result, setResult] = useState({ results: [], count: 0, next: null, previous: null });
@@ -25,7 +28,7 @@ export default function RecordsPage() {
     setFilters({ search: values.get('search'), year: values.get('year'), form: values.get('form'), page: 1 });
   }
   return <>
-    <div className="page-heading"><div><p className="eyebrow">ARCHIVO DE TRABAJO</p><h1>Registros</h1></div><Link className="primary" to="/formatos"><Plus size={17} />Nuevo registro</Link></div>
+    <div className="page-heading"><div><p className="eyebrow">ARCHIVO DE TRABAJO</p><h1>Registros</h1></div>{canCaptureDocuments(user) && <Link className="primary" to="/formatos"><Plus size={17} />Nuevo registro</Link>}</div>
     <form className="filter-bar" onSubmit={search}>
       <label className="search-field">Título<input type="search" name="search" placeholder="Buscar registros" maxLength={180} /></label>
       <label>Formato<select name="form"><option value="">Todos los formatos</option>{forms.map((f) => <option key={f.code} value={f.code}>{f.name}</option>)}</select></label>

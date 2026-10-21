@@ -10,7 +10,9 @@ Primera entrega: captura y persistencia del Programa Anual de Trabajo, con accio
 alineaciones, meses, metas anuales y evaluacion narrativa del ano anterior. Se deja
 un contrato de consulta para que el futuro Informe Trimestral recupere acciones del PAT.
 
-Se mantienen exactamente cuatro roles: **Superadmin, Director, Auxiliar y Trabajador**.
+En esta primera etapa se contemplaban cuatro roles: **Titular de Planeación,
+Director, Auxiliar y Trabajador**. El perfil Jefe superior se añadió después;
+véase `CONTROL_PLANEACION.md` para el flujo actual.
 Jefe inmediato y Planeacion son responsabilidades/ambitos del flujo futuro, no dos
 roles nuevos agregados automaticamente.
 

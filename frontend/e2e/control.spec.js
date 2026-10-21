@@ -1,8 +1,8 @@
 import { test, expect } from '@playwright/test';
 
-// Cuenta Superadmin LOCAL suministrada por entorno. No modifica calendario ni datos.
-test('superadmin ve panel institucional y secciones operativas', async ({ page }, testInfo) => {
-  test.skip(!process.env.E2E_ADMIN_PASSWORD, 'Requiere una cuenta Superadmin de pruebas.');
+// Cuenta local del Titular de Planeación suministrada por entorno. No modifica calendario ni datos.
+test('titular de Planeación ve panel institucional y secciones operativas', async ({ page }, testInfo) => {
+  test.skip(!process.env.E2E_ADMIN_PASSWORD, 'Requiere una cuenta del Titular de Planeación de pruebas.');
   const errors = [];
   page.on('pageerror', (e) => errors.push(e.message));
   await page.goto('/');
@@ -11,7 +11,7 @@ test('superadmin ve panel institucional y secciones operativas', async ({ page }
   await page.getByRole('button', { name: 'Ingresar', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Control de Planeación', exact: true })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Calendario', exact: true })).toBeVisible();
-  await page.screenshot({ path: testInfo.outputPath('superadmin.png'), fullPage: true });
+  await page.screenshot({ path: testInfo.outputPath('titular-planeacion.png'), fullPage: true });
   await page.getByRole('tab', { name: 'Calendario', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Guardar periodo', exact: true })).toBeVisible();
   await page.getByRole('combobox', { name: 'Formato', exact: true }).selectOption('report');

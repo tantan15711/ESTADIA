@@ -4,7 +4,7 @@ import { test, expect } from '@playwright/test';
 // la BD local. Permisos/persistencia reales se prueban en oversight/tests.py.
 function fixture() {
   const year = new Date().getFullYear();
-  const admin = { id: 90, username: 'titular-prueba', role: 'superadmin', role_label: 'Superadministrador', is_superuser: true, department_name: 'Planeación' };
+  const admin = { id: 90, username: 'titular-prueba', role: 'superadmin', role_label: 'Titular de Planeación', is_superuser: true, department_name: 'Planeación' };
   const person = { id: 1, username: 'ana-prueba', first_name: 'Ana', last_name: 'Prueba', role: 'trabajador', role_label: 'Trabajador', department_name: 'Administración', report_submission_enabled: true, report_access_version: 1 };
   const entries = [{ id: 'feature-1', action: null, description: 'Resultado institucional de prueba', unit: 'Eventos', realized: '2.00', performed_on: `${year}-03-15`, explanation: 'Resultado de prueba visual', government_candidate: true }];
   const states = ['accepted', 'boss', 'correction', 'draft'];
@@ -27,14 +27,30 @@ async function mock(page) {
   return data;
 }
 
+test('las aceptaciones identifican al auxiliar y al titular de Planeación', async ({ page }) => {
+  const data = await mock(page);
+  data.obligations[0].approved_by_role = 'Auxiliar de Planeación';
+  data.obligations[1].state = 'accepted';
+  data.obligations[1].state_label = 'Aceptado';
+  data.obligations[1].approved_by_role = 'Titular de Planeación';
+  await page.reload();
+  await page.getByRole('tab', { name: 'Entregas', exact: true }).click();
+  await expect(page.getByText('Aceptado por Auxiliar de Planeación', { exact: true })).toBeVisible();
+  await expect(page.getByText('Aceptado por Titular de Planeación', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Consultar', exact: true }).first().click();
+  await expect(page.getByText('Aceptado por Auxiliar de Planeación', { exact: true })).toHaveCount(2);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+});
+
 test('gráfica y tabla coinciden, filtros trimestrales y exportacion', async ({ page }, testInfo) => {
   await mock(page);
   await expect(page.getByRole('meter', { name: 'Enviados de Ana Prueba', exact: true })).toHaveAttribute('aria-valuenow', '75');
   await expect(page.getByRole('meter', { name: 'Aceptados de Ana Prueba', exact: true })).toHaveAttribute('aria-valuenow', '25');
   const cells = page.locator('.report-summary-table tbody tr').first().locator('td');
   await expect(cells.nth(1)).toHaveText('4');
-  await expect(cells.nth(2)).toHaveText('3');
-  await expect(cells.nth(8)).toHaveText('75%');
+  await expect(cells.nth(2)).toHaveText('0');
+  await expect(cells.nth(3)).toHaveText('3');
+  await expect(cells.nth(9)).toHaveText('75%');
   // La barra no esta vacia y su ancho real equivale a la escala porcentual.
   const ratio = await page.getByRole('meter', { name: 'Enviados de Ana Prueba', exact: true }).evaluate((el) => el.firstElementChild.getBoundingClientRect().width / el.getBoundingClientRect().width);
   expect(ratio).toBeCloseTo(.75, 2);
@@ -63,6 +79,32 @@ test('destacados separados, remitente y reenvíos visibles', async ({ page }, te
   await expect(page.locator('.submission-timeline li')).toHaveCount(2);
   await expect(page.locator('.submission-timeline')).toContainText('Reenvío 1 / Ana Prueba (ana-prueba)');
   await page.screenshot({ path: testInfo.outputPath('acuse.png'), fullPage: true });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+});
+
+test('Planeación dictamina el cumplimiento anual sin inferirlo del porcentaje', async ({ page }, testInfo) => {
+  const data = await mock(page);
+  const action = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+  data.action_metrics.push({ action, owner: 'ana-prueba', department: 'Administración', year: new Date().getFullYear(),
+    description: 'Atención institucional', unit: 'Eventos', planned: '10', realized: '10', percentage: 100,
+    assessment: null, can_assess: true });
+  await page.route(`**/api/v1/control/action-assessments/${action}/`, (route) => {
+    const body = route.request().postDataJSON();
+    expect(body).toEqual({ version: 0, fulfilled: false, reason: 'La evidencia no acredita la meta' });
+    data.action_metrics[0].assessment = { version: 1, fulfilled: false, reason: body.reason,
+      actor: 'titular-prueba', updated_at: new Date().toISOString(), stale: false };
+    return route.fulfill({ json: { action, ...data.action_metrics[0].assessment } });
+  });
+  await page.reload();
+  await expect(page.getByText('0 de 1')).toBeVisible();
+  await page.getByRole('button', { name: 'Dictaminar' }).click();
+  await page.getByRole('combobox', { name: '¿Se cumplió la acción?' }).selectOption('false');
+  await page.getByRole('textbox', { name: 'Fundamento' }).fill('La evidencia no acredita la meta');
+  await page.getByRole('button', { name: 'Guardar dictamen' }).click();
+  await expect(page.getByRole('status')).toHaveText('Cambios guardados.');
+  await expect(page.getByRole('cell', { name: /No cumplida/ })).toBeVisible();
+  await expect(page.getByText('0 de 1')).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('dictamen-anual.png'), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
 });
 
@@ -97,33 +139,54 @@ test('interruptor individual guarda motivo y versión, luego permite rehabilitar
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
 });
 
-test('la entrega usa el jefe de la cuenta sin volver a seleccionarlo', async ({ page }, testInfo) => {
+test('el titular habilita entregas para un grupo sin elegir jefes por formulario', async ({ page }, testInfo) => {
   const data = await mock(page);
   Object.assign(data.people[1], { department: 'area-fixture', immediate_supervisor: 20, immediate_supervisor_name: 'Director de prueba' });
   Object.assign(data.people[2], { department: 'area-fixture', immediate_supervisor: null });
+  data.people.push({ id: 3, username: 'carlos-prueba', first_name: 'Carlos', last_name: 'Prueba',
+    role: 'trabajador', role_label: 'Trabajador', department: 'area-fixture', department_name: 'Administración',
+    immediate_supervisor: 20, immediate_supervisor_name: 'Director de prueba' });
+  data.people.push({ id: 20, username: 'jefe-prueba', role: 'director', role_label: 'Director',
+    department: 'area-fixture', department_name: 'Administración' });
+  data.windows[0].version = 1;
+  data.windows.push({ id: 2, kind: 'pat', year: data.windows[0].year, quarter: 0, version: 1, label: 'PAT de prueba' });
   await page.reload();
   await page.getByRole('tab', { name: 'Calendario', exact: true }).click();
-  const assignment = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Asignar entrega' }) });
+  const assignment = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Habilitar entregas' }) });
   await assignment.getByRole('combobox', { name: 'Periodo', exact: true }).selectOption('1');
-  await assignment.getByRole('combobox', { name: 'Responsable', exact: true }).selectOption('2');
-  await expect(assignment.getByRole('button', { name: 'Asignar', exact: true })).toBeDisabled();
-  await assignment.getByRole('combobox', { name: 'Responsable', exact: true }).selectOption('1');
-  const boss = assignment.getByLabel('Jefe inmediato predeterminado');
-  await expect(boss).toHaveValue('Director de prueba');
-  await expect(boss).toHaveAttribute('readonly', '');
-  let payload;
-  await page.route('**/api/v1/control/assign/', async (route) => {
-    payload = route.request().postDataJSON();
-    await route.fulfill({ status: 201, json: { id: 99 } });
+  const ana = assignment.getByRole('checkbox', { name: /Ana Prueba/ });
+  const beatriz = assignment.getByRole('checkbox', { name: /Beatriz Prueba/ });
+  const carlos = assignment.getByRole('checkbox', { name: /Carlos Prueba/ });
+  await expect(beatriz).toBeDisabled();
+  await assignment.getByRole('button', { name: 'Seleccionar todos' }).click();
+  await expect(ana).toBeChecked();
+  await expect(carlos).toBeChecked();
+  await ana.uncheck();
+  const payloads = [];
+  await page.route('**/api/v1/control/assign-bulk/', async (route) => {
+    const payload = route.request().postDataJSON();
+    payloads.push(payload);
+    data.obligations.push({ id: 100 + payloads.length, window: payload.window, owner: payload.owners[0],
+      kind: payload.window === 1 ? 'report' : 'pat', year: data.windows[0].year, quarter: payload.window === 1 ? 1 : 0,
+      owner_name: 'Persona de prueba', department: 'Administración', state: 'draft' });
+    await route.fulfill({ json: { created: 1, already_assigned: 0 } });
   });
-  await assignment.getByRole('button', { name: 'Asignar', exact: true }).click();
+  await assignment.getByRole('button', { name: /Habilitar periodo de entrega del Informe Trimestral/ }).click();
   await expect(page.getByRole('status')).toHaveText('Cambios guardados.');
-  expect(payload).toEqual({ window: 1, owner: 1 });
-  await page.screenshot({ path: testInfo.outputPath('jefe-predeterminado.png'), fullPage: true });
+  await expect(carlos).toBeDisabled();
+  await expect(carlos).toBeChecked();
+  await assignment.getByRole('combobox', { name: 'Periodo', exact: true }).selectOption('2');
+  await assignment.getByRole('checkbox', { name: /Ana Prueba/ }).check();
+  await assignment.getByRole('button', { name: /Habilitar periodo de entrega del PAT/ }).click();
+  expect(payloads).toEqual([
+    { window: 1, version: 1, owners: [3] },
+    { window: 2, version: 1, owners: [1] },
+  ]);
+  await page.screenshot({ path: testInfo.outputPath('habilitar-entregas.png'), fullPage: true });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
 });
 
-test('el superadmin asigna un grupo desde Usuarios y ve el jefe actualizado', async ({ page }) => {
+test('el titular asigna un grupo desde Usuarios y ve el jefe actualizado', async ({ page }) => {
   const data = await mock(page);
   data.people.push({ id: 20, username: 'Secretaría Académica', first_name: 'Liz', last_name: 'Alvarado',
     role: 'director', role_label: 'Director', department: 'academica', department_name: 'Secretaría Académica' });
@@ -141,16 +204,20 @@ test('el superadmin asigna un grupo desde Usuarios y ve el jefe actualizado', as
   await page.getByRole('tab', { name: 'Usuarios', exact: true }).click();
   await page.getByRole('combobox', { name: 'Director', exact: true }).selectOption('20');
   await page.getByRole('checkbox', { name: /Wendy Marroquín/ }).check();
+  await page.getByLabel('Vigente desde').fill(new Date().toISOString().slice(0, 10));
+  await page.getByLabel('Motivo del cambio').fill('Reorganización de Secretaría Académica');
   await page.getByRole('button', { name: 'Guardar grupo' }).click();
   await expect(page.getByRole('status')).toHaveText('Cambios guardados.');
-  expect(requests).toEqual([{ director: 20, workers: [1], expected: { 1: null } }]);
+  expect(requests).toEqual([{ director: 20, workers: [1], expected: { 1: null },
+    effective_from: new Date().toISOString().slice(0, 10),
+    reason: 'Reorganización de Secretaría Académica' }]);
   await expect(page.getByRole('checkbox', { name: /Wendy Marroquín/ })).toBeChecked();
 });
 
 test('el formulario trimestral abre la bandeja real de entregas', async ({ page }) => {
   await mock(page);
   await page.goto('/informe-trimestral');
-  await page.getByRole('link', { name: 'Preparar envío institucional' }).click();
+  await page.getByRole('link', { name: 'Entregas y revisiones' }).click();
   await expect(page).toHaveURL(/\/informe-trimestral\/entregas$/);
   await expect(page.getByRole('heading', { name: 'Informe Trimestral', exact: true })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Entregas', exact: true })).toBeVisible();

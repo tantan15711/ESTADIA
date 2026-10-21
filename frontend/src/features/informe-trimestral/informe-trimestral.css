@@ -94,6 +94,8 @@
 .informe-fields { border: 0; padding: 0; margin: 0; }
 .informe-list-filters { display: grid; grid-template-columns: minmax(0, 1fr) 140px 44px 44px; gap: 14px; align-items: end; margin-bottom: 24px; }
 .informe-list-filters button { height: 44px; }
+.records-table .draft-delete { color: #a63638; }
+.records-table .draft-delete:hover:not(:disabled) { background: #fff0f0; }
 @media (max-width: 700px) {
   .informe-trimestral { padding: 0; }
   .informe-list-filters { grid-template-columns: minmax(0, 1fr) 44px 44px; }

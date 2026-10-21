@@ -7,8 +7,83 @@ PAT: ese contador protege todo el agregado de ediciones concurrentes.
 from django.db import transaction
 from django.db.models import F, Max
 from django.utils import timezone
+from rest_framework.exceptions import PermissionDenied
+from rest_framework.exceptions import ValidationError
+from decimal import Decimal
 from forms_app.views import Conflict
 from .models import AnnualPlan, PlannedAction, ActionMonth, PlanEvent
+
+
+def static_plan_fields(user, supervisor=None):
+    """Identidad institucional del PAT; el navegador no decide estos datos."""
+    from django.contrib.auth import get_user_model
+    boss = supervisor or user.immediate_supervisor
+    heads = list(get_user_model().objects.filter(is_active=True, is_superuser=True,
+                                                  role='superadmin')[:2])
+    return {
+        'responsible_name': user.get_full_name().strip(),
+        'affiliation': user.department.name if user.department_id else '',
+        'department_text': user.department_text.strip() or (user.department.name if user.department_id else ''),
+        'responsible_position': user.position.strip(),
+        'supervisor_name': boss.get_full_name().strip() if boss else '',
+        'supervisor_position': boss.position.strip() if boss else '',
+        'planning_director_name': heads[0].get_full_name().strip() if len(heads) == 1 else '',
+    }
+
+
+def evaluation_status(plan, user):
+    """La evaluación es posterior al PAT y al informe final, nunca parte del borrador."""
+    from oversight.models import Obligation
+    pat = Obligation.objects.filter(plan=plan, owner=plan.owner, window__kind='pat',
+                                    window__year=plan.year, state='accepted').select_related('window').first()
+    if not pat:
+        return False, 'El PAT debe estar aceptado antes de evaluarse.'
+    if not pat.window.evaluation_open or timezone.localdate() < pat.window.evaluation_date:
+        return False, 'Planeación aún no ha abierto la evaluación anual.'
+    final_report = Obligation.objects.filter(owner=plan.owner, plan=plan, window__kind='report',
+                                              window__year=plan.year, window__quarter=4, state='accepted').exists()
+    if not final_report:
+        return False, 'La evaluación requiere el informe del cuarto trimestre aceptado.'
+    if plan.owner_id != user.pk:
+        return False, 'Solo quien elaboró el PAT captura su evaluación.'
+    return True, ''
+
+
+def evaluation_progress(plan):
+    """Suma cantidades de informes aceptados; no promedia unidades incompatibles."""
+    from oversight.models import Obligation
+    realized = {}
+    reports = Obligation.objects.filter(plan=plan, owner=plan.owner, window__kind='report',
+                                        window__year=plan.year, state='accepted')
+    for report in reports:
+        for entry in report.entries:
+            action_id = entry.get('action')
+            if action_id:
+                realized[action_id] = realized.get(action_id, Decimal('0')) + Decimal(str(entry['realized']))
+    result = []
+    for action in plan.actions.filter(is_active=True).order_by('number'):
+        total = realized.get(str(action.pk), Decimal('0'))
+        percent = (total / action.planned_quantity * 100).quantize(Decimal('.01')) if action.planned_quantity else None
+        result.append({'number': action.number, 'description': action.description, 'unit': action.unit,
+                       'planned': action.planned_quantity, 'realized': total, 'percentage': percent})
+    return result
+
+
+@transaction.atomic
+def evaluate_plan(plan, validated, user):
+    """Escribe solo narrativas de evaluación, preservando el PAT oficial y su auditoría."""
+    current = AnnualPlan.objects.select_for_update().get(pk=plan.pk)
+    allowed, reason = evaluation_status(current, user)
+    if not allowed:
+        raise PermissionDenied(reason)
+    expected = validated.pop('version')
+    updated = AnnualPlan.objects.filter(pk=current.pk, version=expected).update(
+        **validated, version=F('version') + 1, updated_at=timezone.now())
+    if not updated:
+        raise Conflict()
+    current.refresh_from_db()
+    PlanEvent.objects.create(plan=current, actor=user, action='evaluated', version=current.version)
+    return current
 
 
 def sync_actions(plan, entries):
@@ -49,10 +124,12 @@ def create_plan(validated, user):
     guard_new_work(user)
     obligation = Obligation.objects.filter(owner=user, window__kind='pat', window__year=validated['year']).select_related('window').first()
     if obligation:
+        if obligation.state == 'accepted':
+            raise ValidationError('Ya tienes un PAT aceptado para este ejercicio.')
         guard_window(obligation)
     fields = dict(validated)
     actions = fields.pop('actions', [])
-    fields.setdefault('responsible_name', user.get_full_name() or user.username)
+    fields.update(static_plan_fields(user, obligation.supervisor if obligation else None))
     plan = AnnualPlan.objects.create(owner=user, department=user.department, **fields)
     sync_actions(plan, actions)
     PlanEvent.objects.create(plan=plan, actor=user, action='created', version=plan.version)
@@ -68,6 +145,8 @@ def update_plan(plan, validated, user):
     fields = dict(validated)
     expected = fields.pop('version')
     actions = fields.pop('actions', None)
+    assigned = plan.obligations.filter(window__kind='pat').select_related('supervisor').first()
+    fields.update(static_plan_fields(user, assigned.supervisor if assigned else None))
     updated = AnnualPlan.objects.filter(pk=plan.pk, version=expected).update(
         **fields, version=F('version') + 1, updated_at=timezone.now(),
     )

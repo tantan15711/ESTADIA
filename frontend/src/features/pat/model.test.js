@@ -1,7 +1,23 @@
 /** Pruebas puras sin navegador ni cuenta; ejecutar con node --test. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fromServer, toPayload, newPlan, newAction, wordCount, inQuarter } from './model.js';
+import { fromServer, toPayload, newPlan, newAction, wordCount, inQuarter, institutionalYear } from './model.js';
+
+test('el ejercicio institucional respeta la fecha de Ciudad de México', () => {
+  assert.equal(institutionalYear(new Date('2027-01-01T03:00:00Z')), 2026);
+  assert.equal(institutionalYear(new Date('2027-01-01T07:00:00Z')), 2027);
+});
+
+test('el cargo institucional no se confunde con el área de adscripción', () => {
+  const draft = newPlan({ first_name: 'Ana', affiliation: 'Servicios Escolares',
+    department_text: 'Departamento de Biblioteca',
+    position: 'Coordinadora', immediate_supervisor_name: 'Liz',
+    immediate_supervisor_position: 'Secretaria Académica' });
+  assert.equal(draft.affiliation, 'Servicios Escolares');
+  assert.equal(draft.department_text, 'Departamento de Biblioteca');
+  assert.equal(draft.responsible_position, 'Coordinadora');
+  assert.equal(draft.supervisor_position, 'Secretaria Académica');
+});
 
 test('payload excludes protected fields and keeps persisted UUIDs', () => {
   const draft = newPlan({ username: 'worker' });
@@ -10,6 +26,9 @@ test('payload excludes protected fields and keeps persisted UUIDs', () => {
   const payload = toPayload(draft);
   assert.equal(payload.owner, undefined);
   assert.equal(payload.status, undefined);
+  for (const key of ['responsible_name', 'affiliation', 'department_text', 'responsible_position', 'supervisor_name', 'supervisor_position', 'planning_director_name']) {
+    assert.equal(payload[key], undefined);
+  }
   assert.equal(payload.actions[0].number, undefined);
   assert.equal(payload.actions[0].key, undefined);
   assert.equal(payload.actions[0].id, 'persisted-uuid');

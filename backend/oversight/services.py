@@ -8,6 +8,7 @@ import json
 from datetime import date
 from decimal import Decimal
 from django.core.serializers.json import DjangoJSONEncoder
+from django.core.exceptions import ValidationError as ModelValidationError
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.db.models import Q, Max
@@ -25,10 +26,39 @@ def monitoring(user):
 
 
 def visible_obligations(user):
-    qs = Obligation.objects.select_related('window', 'owner', 'department', 'supervisor', 'plan')
+    qs = Obligation.objects.select_related('window', 'owner', 'department', 'supervisor', 'plan').prefetch_related('review_steps__reviewer')
     if monitoring(user):
         return qs
-    return qs.filter(Q(owner=user) | Q(supervisor=user))
+    return qs.filter(Q(owner=user) | Q(supervisor=user) | Q(review_steps__reviewer=user)).distinct()
+
+
+def reviewer_chain(owner):
+    """Resuelve y valida toda la jefatura antes de congelarla en la entrega."""
+    chain, seen, current = [], {owner.pk}, owner
+    while current.immediate_supervisor_id:
+        try:
+            current.validate_immediate_supervisor()
+        except ModelValidationError as error:
+            raise ValidationError('Revisa la jefatura de ' + current.username + ': ' + str(error)) from error
+        boss = current.immediate_supervisor
+        if boss.pk in seen:
+            raise ValidationError('La cadena de jefaturas contiene un ciclo.')
+        seen.add(boss.pk)
+        chain.append(boss)
+        if boss.is_superuser:
+            break
+        current = boss
+    if not chain:
+        raise ValidationError('Configura un jefe inmediato antes de habilitar la entrega.')
+    return chain
+
+
+def create_review_steps(item, chain):
+    from .models import ObligationReviewStep
+    ObligationReviewStep.objects.bulk_create([
+        ObligationReviewStep(obligation=item, reviewer=reviewer, position=index)
+        for index, reviewer in enumerate(chain)
+    ])
 
 
 def deadline(item):
@@ -63,7 +93,7 @@ def guard_plan_edit(plan, user):
 def guard_window(item):
     now = timezone.now()
     if not item.window.enabled or now < item.window.opens_at or now > deadline(item):
-        raise PermissionDenied('Periodo cerrado. Solicita una prórroga o la habilitación al Superadmin.')
+        raise PermissionDenied('Periodo cerrado. Solicita una prórroga o la habilitación al Titular de Planeación.')
 
 
 def submission_block_reason(item):
@@ -73,9 +103,18 @@ def submission_block_reason(item):
     Habilitar a una persona tampoco reabre un calendario deshabilitado.
     """
     if item.window.kind == 'report' and not item.owner.report_submission_enabled:
-        return 'El superadministrador deshabilitó tus envíos de informes. Solicita su habilitación.'
-    if not item.window.enabled:
-        return 'El superadministrador deshabilitó los envíos de este periodo.'
+        return 'El Titular de Planeación deshabilitó tus envíos de informes. Solicita su habilitación.'
+    historical = item.window.kind == 'report' and item.window.year < timezone.localdate().year
+    historical_allowed = bool(item.historical_access_until and item.historical_access_until > timezone.now())
+    if historical and item.state != 'correction' and not historical_allowed:
+        return 'El ejercicio ya cerró. Solicita al Titular de Planeación una reapertura individual con fecha límite.'
+    if not item.window.enabled and not (historical and historical_allowed):
+        return 'El Titular de Planeación deshabilitó los envíos de este periodo.'
+    if item.window.kind == 'report' and Obligation.objects.filter(
+        owner=item.owner, window__kind='report', window__year=item.window.year,
+        window__quarter__lt=item.window.quarter, state__in=EDITABLE,
+    ).exclude(pk=item.pk).exists():
+        return 'Presenta o corrige primero el informe del trimestre anterior que tienes asignado.'
     return ''
 
 
@@ -136,7 +175,7 @@ def validate_report(item, plan, entries):
 def submit_saved_plan(plan, user, version):
     """Vincula y envía un PAT guardado desde su editor, en una sola transacción.
 
-    El periodo PAT habilitado debe haber creado la entrega y fijado su jefe. No creamos obligaciones
+    El Titular de Planeación debe haber incluido a la persona en el periodo PAT. No creamos obligaciones
     ni sustituimos otro PAT vinculado. El orden periodo -> obligación -> PAT
     coincide con el panel institucional; la versión impide enviar una edición
     distinta de la que está viendo el trabajador. transition conserva todas las
@@ -149,14 +188,28 @@ def submit_saved_plan(plan, user, version):
         raise PermissionDenied('Solo quien elabora puede enviar su PAT.')
     assigned = Obligation.objects.filter(owner=user, window__kind='pat', window__year=plan.year).first()
     if assigned is None:
-        raise ValidationError('No tienes una entrega PAT para este ejercicio. Pide al Superadmin que habilite o vuelva a guardar el periodo y revise tu jefe inmediato.')
+        raise ValidationError('No tienes una entrega PAT para este ejercicio. Pide al Titular de Planeación que te incluya en el periodo y revise tu jefe inmediato.')
     window = ReportingWindow.objects.select_for_update().get(pk=assigned.window_id)
     item = Obligation.objects.select_for_update().get(pk=assigned.pk)
     item.window = window
     current = AnnualPlan.objects.select_for_update().get(pk=plan.pk)
     guard_version(current, version)
     if current.owner_id != user.pk or current.year != window.year or current.department_id != item.department_id:
-        raise ValidationError('El PAT debe corresponder al responsable, ejercicio y departamento de la entrega asignada.')
+        raise ValidationError('El PAT debe corresponder al responsable, ejercicio y área de adscripción de la entrega asignada.')
+    from planning.services import static_plan_fields
+    expected = static_plan_fields(user, item.supervisor)
+    missing = [label for key, label in [('responsible_name', 'nombre del responsable'),
+        ('affiliation', 'área de adscripción'), ('responsible_position', 'cargo del responsable'),
+        ('supervisor_name', 'nombre del jefe inmediato'), ('supervisor_position', 'cargo del jefe inmediato'),
+        ('planning_director_name', 'nombre del titular de Planeación')] if not expected[key]]
+    if missing:
+        raise ValidationError('No se puede enviar: ' + ', '.join(missing) + '. Pide al Titular de Planeación que configure el perfil.')
+    changed = [key for key, value in expected.items() if getattr(current, key) != value]
+    if changed:
+        for key in changed:
+            setattr(current, key, expected[key])
+        current.version += 1
+        current.save(update_fields=[*changed, 'version', 'updated_at'])
     if item.plan_id and item.plan_id != current.pk:
         raise ValidationError('Esta entrega ya tiene otro PAT vinculado. Revísalo en Entregas antes de enviar.')
     if not item.supervisor.is_active or item.supervisor_id == user.pk:
@@ -166,8 +219,11 @@ def submit_saved_plan(plan, user, version):
     return current
 
 
-def transition(item, user, action, note):
+def transition(item, user, action, note, issues=None):
     """El llamador mantiene bloqueados periodo, obligacion y PAT, en ese orden."""
+    issues = issues or []
+    if issues and action != 'return':
+        raise ValidationError('Las observaciones por actividad solo se envían al devolver.')
     if action == 'submit':
         if item.owner_id != user.id or item.state not in EDITABLE:
             raise PermissionDenied('Solo quien elabora puede enviar su captura editable.')
@@ -206,30 +262,49 @@ def transition(item, user, action, note):
         item.late = item.late or now > deadline(item) or activity_late
         item.submitted_at = now
         item.state = 'boss'
+        item.review_index = 0
     elif action in {'approve', 'return'}:
-        allowed = (item.state == 'boss' and (item.supervisor_id == user.id or user.is_superuser)) or (item.state == 'planning' and user.is_superuser)
+        current_reviewer = item.current_reviewer() if item.state == 'boss' else None
+        allowed = (item.state == 'boss' and (current_reviewer and current_reviewer.pk == user.id or user.is_superuser)) or (
+            item.state == 'planning' and monitoring(user))
         if not allowed or item.owner_id == user.id:
             raise PermissionDenied('No te corresponde revisar esta entrega o intentas revisar la propia.')
         if action == 'return':
-            if not note.strip():
-                raise ValidationError('Escribe el motivo de la devolución.')
+            if not note.strip() and not issues:
+                raise ValidationError('Escribe el motivo general o marca actividades para corregir.')
+            valid_ids = {str(a.pk) for a in item.plan.actions.filter(is_active=True)} if item.window.kind == 'pat' else {
+                str(entry['id']) for entry in item.entries}
+            if any(issue['target_id'] not in valid_ids for issue in issues):
+                raise ValidationError('Una observación señala una actividad ajena a esta entrega.')
             item.state = 'correction'
         else:
-            item.state = 'planning' if item.state == 'boss' else 'accepted'
+            if item.state == 'boss':
+                item.review_index += 1
+                if item.review_index >= len(item.reviewers()):
+                    item.state = 'planning'
+            else:
+                item.state = 'accepted'
     elif action == 'reopen':
         if not user.is_superuser or item.state != 'accepted' or not note.strip():
-            raise PermissionDenied('Solo el Superadmin puede reabrir un documento aceptado, indicando motivo.')
+            raise PermissionDenied('Solo el Titular de Planeación puede reabrir un documento aceptado, indicando motivo.')
         if item.window.kind == 'pat' and Obligation.objects.filter(plan=item.plan, window__kind='report').exclude(state='draft').exists():
             raise ValidationError('Hay informes vinculados: no se puede reescribir su PAT base.')
         item.state = 'correction'
     item.version += 1
     item.save()
     # Guardar campos del PAT sin depender de request o campos derivados de permisos.
-    extra = {'version': item.version, 'state': item.state, 'entries': item.entries, 'plan_id': str(item.plan_id), 'plan_version': item.plan.version,
+    extra = {'version': item.version, 'state': item.state, 'review_index': item.review_index,
+             'reviewers': [reviewer.pk for reviewer in item.reviewers()],
+             'entries': item.entries, 'plan_id': str(item.plan_id), 'plan_version': item.plan.version,
              'submitted_at': item.submitted_at, 'late': item.late}
     if action == 'submit':
         extra.update(submitted_by=user.pk, sender_username=user.username,
                      sender_name=user.get_full_name() or user.username, deadline_at_submission=deadline(item))
+    if action == 'approve' and item.state == 'accepted':
+        # Conservar el rol usado al aceptar, aunque después cambie el perfil.
+        extra['approved_as'] = 'superadmin' if user.is_superuser else 'auxiliar'
+    if issues:
+        extra['issues'] = issues
     if item.window.kind == 'pat':
         extra['plan'] = {'year': item.plan.year, 'responsible_name': item.plan.responsible_name,
                          'affiliation': item.plan.affiliation, 'responsible_position': item.plan.responsible_position,
@@ -241,4 +316,8 @@ def transition(item, user, action, note):
                                           planned_quantity=a.planned_quantity, is_active=a.is_active,
                                           pide=a.pide_id, cacei=a.cacei_id, seaes=a.seaes_id,
                                           months=list(a.schedule.values_list('month', flat=True))) for a in item.plan.actions.all()]}
+    elif item.source_record_id and action == 'submit':
+        # Preserve the exact DP-RG.02 received; a returned draft can change later.
+        extra['record'] = {'id': str(item.source_record_id), 'version': item.source_record.version,
+                           'data': item.source_record.data}
     log_event(user, action, item, note, extra)

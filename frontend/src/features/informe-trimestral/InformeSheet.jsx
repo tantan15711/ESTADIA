@@ -25,9 +25,9 @@ export function GeneralFields({ report, department, onChange }) {
     </div>
     <fieldset className="sheet-general"><legend className="sr-only">Datos generales</legend><div>
       <label htmlFor="inf-area">Área de trabajo:</label><input id="inf-area" value={report.work_area} maxLength={150} onChange={(e) => onChange('work_area', e.target.value)} />
-      <label htmlFor="inf-month">Mes y año:</label><input id="inf-month" type="month" value={report.month_year} onChange={(e) => onChange('month_year', e.target.value)} />
+      <label htmlFor="inf-month">Mes y año:</label><input id="inf-month" type="month" min={`${report.year}-01`} max={`${report.year}-12`} value={report.month_year} onChange={(e) => onChange('month_year', e.target.value)} />
     </div><div>
-      <label htmlFor="inf-year">Año del informe:</label><input id="inf-year" type="number" min="2000" max="2100" required value={report.year} onChange={(e) => onChange('year', e.target.value)} />
+      <label htmlFor="inf-year">Año del informe:</label><input id="inf-year" value={report.year} readOnly aria-readonly="true" />
       <label htmlFor="inf-department">Área/Departamento:</label><input id="inf-department" value={department} placeholder="Se asigna al guardar" readOnly />
     </div></fieldset>
   </>;
@@ -37,25 +37,27 @@ export function GeneralFields({ report, department, onChange }) {
 export function PatSyncStatus({ state, quarter, year, onRefresh, onPlan }) {
   const { status, plans = [], planId = '', count = 0, message = '' } = state;
   let text = 'Elige el trimestre para cargar las acciones programadas en tu PAT.';
-  if (quarter && status === 'loading') text = 'Consultando tu PAT…';
-  else if (quarter && status === 'none') text = `No encontré un PAT ${year} a tu nombre. Solo puedes agregar acciones que no estaban en el PAT.`;
+  if (quarter && status === 'loading') text = 'Consultando tus PAT…';
+  else if (quarter && status === 'choose') text = `Selecciona el PAT ${year} que corresponde a este informe. No se cargarán acciones hasta que lo confirmes.`;
+  else if (quarter && status === 'none') text = `No encontré un PAT ${year} a tu nombre. Solicita que se registre antes de guardar este informe.`;
   else if (quarter && status === 'error') text = `No se pudo consultar el PAT: ${message}`;
   else if (quarter && status === 'ready') text = count
-    ? `Se cargaron ${count} ${count === 1 ? 'acción' : 'acciones'} del PAT con meta programada en el trimestre ${quarter}. Reporta el avance realizado (R) de cada una.`
+    ? `Se cargaron ${count} ${count === 1 ? 'acción' : 'acciones'} programadas en el trimestre ${quarter}. Reporta el avance realizado (R) de cada una.`
     : `Tu PAT ${year} no tiene acciones programadas en el trimestre ${quarter}. Puedes agregar acciones que no estaban en el PAT.`;
-  else if (quarter) text = 'Informe guardado. Usa "Actualizar desde el PAT" para volver a consultar las acciones del trimestre.';
+  else if (quarter) text = 'Informe guardado. Revisa el PAT seleccionado antes de actualizar sus acciones.';
   return <div className={`informe-pat-status${status === 'error' ? ' is-error' : ''}`} role="status">
     <p>{text}</p>
-    {plans.length > 1 && <label>PAT a consultar
+    {!!plans.length && <label>PAT de este informe
       <select value={planId} onChange={(e) => onPlan(e.target.value)}>
-        {plans.map((plan) => <option key={plan.id} value={plan.id}>PAT {plan.year} · {plan.workflow_state || 'Borrador'} · {plan.updated_at ? new Date(plan.updated_at).toLocaleDateString('es-MX') : 's/f'}</option>)}
+        <option value="">Selecciona el PAT correcto</option>
+        {plans.map((plan) => <option key={plan.id} value={plan.id}>PAT {plan.year} · {plan.responsible_name || plan.owner_name} · {plan.workflow_state || 'Borrador'} · {String(plan.id).slice(0, 8)}</option>)}
       </select></label>}
-    {quarter && <button type="button" onClick={onRefresh} disabled={status === 'loading'}><RefreshCw size={16} />Actualizar desde el PAT</button>}
+    {quarter && !!planId && <button type="button" onClick={onRefresh} disabled={status === 'loading'}><RefreshCw size={16} />Actualizar desde el PAT</button>}
   </div>;
 }
 
 /** Un bloque por acción reportada: el Word pide repetirlo para cada acción. */
-export function ActionBlock({ action, index, report, references = [], onChange, onRemove }) {
+export function ActionBlock({ action, index, report, references = [], reviewIssue, onChange, onRemove }) {
   const isPat = isPatAction(action);
   const set = (field) => (e) => onChange(action.key, { ...action, [field]: e.target.value });
   const setValue = (field) => (value) => onChange(action.key, { ...action, [field]: value });
@@ -79,6 +81,7 @@ export function ActionBlock({ action, index, report, references = [], onChange, 
       : <input id={id(field)} value={action[field]} maxLength={150} onChange={set(field)} />;
   };
   return <section className="informe-action" aria-label={`Acción ${index + 1}`}>
+    {reviewIssue && <p className="error">Corrección solicitada por {reviewIssue.actor}: {reviewIssue.comment}</p>}
     <div className="informe-action-head">
       <span>Acción {action.number || index + 1}<em className={`informe-badge${isPat ? ' is-pat' : ''}`}>{isPat ? 'Del PAT' : 'Fuera del PAT'}</em></span>
       {!isPat && <button type="button" className="icon-button" title={`Quitar acción ${index + 1}`} aria-label={`Quitar acción ${index + 1}`} onClick={() => onRemove(action.key)}><Trash2 size={16} /></button>}

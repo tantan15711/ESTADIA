@@ -21,6 +21,7 @@ class ReportingWindow(models.Model):
     evaluation_date = models.DateField('Fecha de evaluación')
     report_max_days = models.PositiveSmallIntegerField('Plazo por actividad (días)', default=30)
     enabled = models.BooleanField('Habilitado', default=True)
+    evaluation_open = models.BooleanField('Evaluación anual habilitada', default=False)
     version = models.PositiveIntegerField('Versión', default=1)
 
     class Meta:
@@ -39,7 +40,7 @@ class ReportingWindow(models.Model):
 
 
 class Obligation(models.Model):
-    """Una entrega esperada de una persona, asignada por el Superadmin.
+    """Una entrega esperada de una persona, asignada por el Titular de Planeación.
 
     department y supervisor son asignaciones explicitas, no nombres impresos
     en Word. entries guarda avances incrementales del trimestre, no acumulados.
@@ -50,17 +51,27 @@ class Obligation(models.Model):
         PLANNING = 'planning', 'Revisión de Planeación'
         CORRECTION = 'correction', 'Corrección requerida'
         ACCEPTED = 'accepted', 'Aceptado'
+        EXEMPT = 'exempt', 'Exento por resolución de Planeación'
 
     window = models.ForeignKey(ReportingWindow, verbose_name='Periodo de entrega', on_delete=models.PROTECT, related_name='obligations')
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, verbose_name='Responsable', on_delete=models.PROTECT, related_name='obligations')
     department = models.ForeignKey('accounts.Department', verbose_name='Departamento', on_delete=models.PROTECT)
     supervisor = models.ForeignKey(settings.AUTH_USER_MODEL, verbose_name='Jefe inmediato', on_delete=models.PROTECT, related_name='supervised_obligations')
     plan = models.ForeignKey('planning.AnnualPlan', null=True, blank=True, verbose_name='PAT', on_delete=models.PROTECT, related_name='obligations')
+    source_record = models.OneToOneField('forms_app.Record', null=True, blank=True, verbose_name='Informe DP-RG.02',
+                                         on_delete=models.PROTECT, related_name='official_delivery')
     state = models.CharField('Estado', max_length=15, choices=State, default=State.DRAFT)
+    review_index = models.PositiveSmallIntegerField('Etapa de jefatura actual', default=0)
     entries = models.JSONField('Actividades reportadas', default=list, blank=True)
     version = models.PositiveIntegerField('Versión', default=1)
     submitted_at = models.DateTimeField('Último envío', null=True, blank=True)
     late = models.BooleanField('Con retraso', default=False)
+    exemption_reason = models.TextField('Motivo de exención', max_length=3000, blank=True)
+    exempted_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, verbose_name='Exentado por', on_delete=models.PROTECT, related_name='exempted_obligations')
+    exempted_at = models.DateTimeField('Fecha de exención', null=True, blank=True)
+    historical_access_until = models.DateTimeField('Acceso histórico hasta', null=True, blank=True)
+    historical_access_reason = models.TextField('Motivo de acceso histórico', max_length=3000, blank=True)
+    historical_access_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, verbose_name='Acceso histórico autorizado por', on_delete=models.PROTECT, related_name='historical_access_grants')
     updated_at = models.DateTimeField('Última actualización', auto_now=True)
 
     class Meta:
@@ -71,6 +82,29 @@ class Obligation(models.Model):
 
     def __str__(self):
         return f'Entrega {self.pk} · {self.get_state_display()}'
+
+    def reviewers(self):
+        """Las entregas anteriores a la cadena formal conservan un solo jefe."""
+        steps = list(self.review_steps.select_related('reviewer').order_by('position'))
+        return [step.reviewer for step in steps] if steps else [self.supervisor]
+
+    def current_reviewer(self):
+        chain = self.reviewers()
+        return chain[self.review_index] if self.review_index < len(chain) else None
+
+
+class ObligationReviewStep(models.Model):
+    """Ruta congelada al abrir la entrega; cambiar perfiles no cambia el expediente."""
+
+    obligation = models.ForeignKey(Obligation, on_delete=models.PROTECT, related_name='review_steps', verbose_name='Entrega')
+    reviewer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='review_assignments', verbose_name='Revisor')
+    position = models.PositiveSmallIntegerField('Orden')
+
+    class Meta:
+        verbose_name = 'etapa de revisión'
+        verbose_name_plural = 'etapas de revisión'
+        ordering = ['position']
+        constraints = [models.UniqueConstraint(fields=['obligation', 'position'], name='oversight_unique_review_position')]
 
 
 class Extension(models.Model):
@@ -112,6 +146,26 @@ class GovernmentDecision(models.Model):
         return f'Dictamen {self.pk} · {"Apto" if self.suitable else "No apto"}'
 
 
+class ActionAssessment(models.Model):
+    """Dictamen humano sobre una acción anual; el avance numérico no lo sustituye."""
+
+    action = models.OneToOneField('planning.PlannedAction', verbose_name='Acción del PAT',
+                                  on_delete=models.PROTECT, related_name='assessment')
+    fulfilled = models.BooleanField('Cumplida')
+    reason = models.TextField('Fundamento', max_length=3000)
+    reviewed_realized = models.DecimalField('Realizado al dictaminar', max_digits=12, decimal_places=2)
+    actor = models.ForeignKey(settings.AUTH_USER_MODEL, verbose_name='Dictaminado por', on_delete=models.PROTECT)
+    version = models.PositiveIntegerField('Versión', default=1)
+    updated_at = models.DateTimeField('Fecha del dictamen', auto_now=True)
+
+    class Meta:
+        verbose_name = 'dictamen de cumplimiento anual'
+        verbose_name_plural = 'dictámenes de cumplimiento anual'
+
+    def __str__(self):
+        return f'Acción {self.action_id}: {"Cumplida" if self.fulfilled else "No cumplida"}'
+
+
 class WorkflowEvent(models.Model):
     """Bitacora append-only desde servicios, tambien para calendario y prorrogas."""
     obligation = models.ForeignKey(Obligation, null=True, blank=True, verbose_name='Entrega asignada', on_delete=models.PROTECT, related_name='events')
@@ -126,7 +180,10 @@ class WorkflowEvent(models.Model):
         ('extension_requested', 'Solicitud de prórroga'),
         ('extension_decided', 'Resolución de prórroga'),
         ('government_decided', 'Dictamen para gobierno'),
+        ('action_assessed', 'Dictamen de cumplimiento anual'),
         ('supervisor_group_changed', 'Cambio de grupo de jefatura'),
+        ('exempted', 'Exención'), ('exemption_revoked', 'Revocación de exención'),
+        ('historical_access_changed', 'Cambio de acceso histórico'),
     ])
     note = models.TextField('Observación', blank=True)
     snapshot = models.JSONField('Datos de la versión registrada', default=dict)

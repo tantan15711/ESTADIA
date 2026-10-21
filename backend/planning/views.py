@@ -8,15 +8,16 @@ from django.shortcuts import get_object_or_404
 from django.http import HttpResponse
 from django.db.models import Prefetch
 from drf_spectacular.utils import extend_schema, extend_schema_view, OpenApiParameter
-from rest_framework import mixins, serializers, viewsets
+from rest_framework import mixins, serializers, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from forms_app.permissions import RecordPermission, visible_records
+from forms_app.deletion import delete_draft
 from .models import AlignmentReference, AnnualPlan, PlannedAction
-from .serializers import AlignmentSerializer, AnnualPlanSerializer, QuarterlySourceSerializer, PriorYearSerializer, SubmitPlanSerializer
-from .services import create_plan, update_plan
+from .serializers import AlignmentSerializer, AnnualPlanSerializer, QuarterlySourceSerializer, PriorYearSerializer, SubmitPlanSerializer, EvaluationInput
+from .services import create_plan, update_plan, evaluate_plan
 from .pdf import render_pat
 from .renderers import PDFRenderer
 from rest_framework.renderers import JSONRenderer
@@ -43,15 +44,15 @@ class AlignmentViewSet(viewsets.ReadOnlyModelViewSet):
 
 @extend_schema_view(list=extend_schema(parameters=[OpenApiParameter('year', int), OpenApiParameter('search', str)]))
 class AnnualPlanViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.CreateModelMixin,
-                        mixins.UpdateModelMixin, viewsets.GenericViewSet):
-    """GET/POST/PATCH de PAT; version obligatoria para cada escritura existente."""
+                        mixins.UpdateModelMixin, mixins.DestroyModelMixin, viewsets.GenericViewSet):
+    """Captura de PAT; PATCH y DELETE requieren la versión vigente."""
 
     queryset = AnnualPlan.objects.select_related('owner', 'department').prefetch_related(
         Prefetch('actions', queryset=PlannedAction.objects.select_related('pide', 'cacei', 'seaes').prefetch_related('schedule')),
     )
     serializer_class = AnnualPlanSerializer
     permission_classes = [IsAuthenticated, RecordPermission]
-    http_method_names = ['get', 'post', 'patch', 'head', 'options']
+    http_method_names = ['get', 'post', 'patch', 'delete', 'head', 'options']
 
     def get_queryset(self):
         """Reusa politica conservadora: propio; director lee area; superusuario ve todo."""
@@ -67,13 +68,25 @@ class AnnualPlanViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
         return result
 
     def perform_create(self, serializer):
-        """No aceptar propietario o departamento enviados por React."""
+        """No aceptar propietario ni área de adscripción enviados por React."""
+        if self.request.user.role == 'jefe_superior' and not self.request.user.is_superuser:
+            raise PermissionDenied('El jefe superior solo valida entregas; no presenta PAT propio.')
         if not self.request.user.department_id:
-            raise PermissionDenied('Solicita al administrador que te asigne un departamento.')
+            raise PermissionDenied('Solicita al Titular de Planeación que te asigne un área de adscripción.')
         serializer.instance = create_plan(serializer.validated_data, self.request.user)
 
     def perform_update(self, serializer):
         serializer.instance = update_plan(serializer.instance, serializer.validated_data, self.request.user)
+
+    @extend_schema(request={'application/json': {'type': 'object', 'required': ['version'],
+                                                  'properties': {'version': {'type': 'integer', 'minimum': 1}}}},
+                   responses={204: None})
+    def destroy(self, request, *args, **kwargs):
+        """El propietario retira un borrador no enviado; la obligación queda pendiente."""
+        plan = self.get_object()
+        version = parse_integer(request.data.get('version'), 'version', 1, 2147483647)
+        delete_draft(plan, request.user, version)
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
     @extend_schema(request=SubmitPlanSerializer, responses=AnnualPlanSerializer)
     @action(detail=True, methods=['post'])
@@ -84,6 +97,16 @@ class AnnualPlanViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
         data = SubmitPlanSerializer(data=request.data)
         data.is_valid(raise_exception=True)
         updated = submit_saved_plan(plan, request.user, data.validated_data['version'])
+        return Response(self.get_serializer(updated).data)
+
+    @extend_schema(request=EvaluationInput, responses=AnnualPlanSerializer)
+    @action(detail=True, methods=['post'], url_path='evaluation')
+    def evaluation(self, request, pk=None):
+        """Guarda la evaluación del mismo ejercicio sin reabrir la planeación aprobada."""
+        plan = self.get_object()
+        data = EvaluationInput(data=request.data)
+        data.is_valid(raise_exception=True)
+        updated = evaluate_plan(plan, data.validated_data, request.user)
         return Response(self.get_serializer(updated).data)
 
     @extend_schema(responses={(200, 'application/pdf'): bytes}, parameters=[OpenApiParameter('version', int, required=True)])

@@ -1,5 +1,5 @@
 /** Adaptación pura entre controles React y el JSON `data` del registro informe-trimestral (DP-RG.02); sin red ni estado global. */
-import { inQuarter } from '../pat/model.js';
+import { inQuarter, institutionalYear } from '../pat/model.js';
 
 export const QUARTERS = [
   { value: '1', label: '1', months: 'Ene-Mzo' },
@@ -13,8 +13,9 @@ const USER_FIELDS = ['planned', 'done', 'description', 'shortfall_reason', 'impa
 
 /** El key es solo de React (listas y reordenamiento); nunca se envía al servidor. */
 export function newAction() {
+  const entryId = crypto.randomUUID();
   return {
-    key: `new-${crypto.randomUUID()}`,
+    key: entryId, entry_id: entryId,
     number: '', pide: '', cacei: '', seaes: '',
     pide_code: '', cacei_code: '', seaes_code: '', // código visible de la referencia elegida (para el PDF)
     in_pat: '', // 'si' | 'no' | ''
@@ -38,7 +39,7 @@ export const isPatAction = (action) => Boolean(action.pat_action_id);
 export function newReport(user = {}) {
   const fullName = [user.first_name, user.last_name].filter(Boolean).join(' ');
   return {
-    year: String(new Date().getFullYear()), quarter: '', work_area: '', month_year: '',
+    year: String(institutionalYear()), quarter: '', work_area: '', month_year: '',
     prepared_by: fullName || user.username || '', report_date: '', approved_by: '', received_date: '',
     pat_plan_id: '', // PAT del que se cargaron las acciones
     actions: [],
@@ -63,8 +64,11 @@ export function fromServer(record) {
     prepared_by: text(data.prepared_by), report_date: text(data.report_date),
     approved_by: text(data.approved_by), received_date: text(data.received_date),
     pat_plan_id: text(data.pat_plan_id),
-    actions: source.map((a) => Object.fromEntries(Object.keys(blank).map((field) => (
-      [field, field === 'key' ? `new-${crypto.randomUUID()}` : text(a[field])])))),
+    actions: source.map((a) => {
+      const entryId = a.entry_id || crypto.randomUUID();
+      return Object.fromEntries(Object.keys(blank).map((field) => (
+        [field, field === 'key' ? entryId : field === 'entry_id' ? entryId : text(a[field])])));
+    }),
   };
 }
 
@@ -116,15 +120,13 @@ const codeOf = (references, framework, id) => (
 
 /**
  * Acciones del PAT que debían trabajarse en el trimestre: activas, con algún mes programado dentro
- * del trimestre y sin meta anual en cero. El PAT guarda una meta anual y los meses, no una meta por
+ * del trimestre. El PAT guarda una meta anual y los meses, no una meta por
  * trimestre; por eso el Programado (P) del trimestre lo captura la persona. Entran con en_PAT = SÍ.
  */
 export function actionsFromPat(plan, quarter, references = []) {
   const q = Number(quarter);
   return (plan.actions || [])
-    .filter((a) => a.is_active !== false
-      && inQuarter({ months: a.months || [] }, q)
-      && !(a.planned_quantity != null && a.planned_quantity !== '' && Number(a.planned_quantity) === 0))
+    .filter((a) => a.is_active !== false && inQuarter({ months: a.months || [] }, q))
     .sort((a, b) => Number(a.number || 0) - Number(b.number || 0))
     .map((a) => ({
       ...newAction(),
@@ -146,7 +148,8 @@ export function mergeActions(current, fresh, { carry = false } = {}) {
   const previous = new Map(current.filter(isPatAction).map((a) => [a.pat_action_id, a]));
   const fromPat = fresh.map((action) => {
     const old = carry ? previous.get(action.pat_action_id) : null;
-    return old ? { ...action, key: old.key, ...Object.fromEntries(USER_FIELDS.map((field) => [field, old[field]])) } : action;
+    return old ? { ...action, key: old.key, entry_id: old.entry_id,
+      ...Object.fromEntries(USER_FIELDS.map((field) => [field, old[field]])) } : action;
   });
   return [...fromPat, ...current.filter((a) => !isPatAction(a))];
 }
@@ -154,18 +157,33 @@ export function mergeActions(current, fresh, { carry = false } = {}) {
 /** Lo que falta para poder enviar el informe. Guardar un borrador incompleto sí se permite. */
 export function pendingIssues(report) {
   const issues = [];
+  const { min, max } = quarterRange(report.year, report.quarter);
   if (!report.quarter) issues.push('Selecciona el trimestre.');
   if (!report.work_area.trim()) issues.push('Completa el área de trabajo.');
   if (!report.actions.length) issues.push('No hay acciones que reportar.');
   report.actions.forEach((a, i) => {
     const name = `Acción ${a.number || i + 1}`;
     if (isPatAction(a)) {
-      if (a.planned === '' || !(Number(a.planned) > 0)) issues.push(`${name}: captura el Programado (P) del trimestre, mayor a 0.`);
+      if (a.planned === '' || !Number.isFinite(Number(a.planned)) || Number(a.planned) < 0) issues.push(`${name}: captura el Programado (P) del trimestre, igual o mayor a 0.`);
     } else if (!a.pat_action.trim()) {
       issues.push(`${name}: describe la acción que no estaba en el PAT.`);
     }
+    if (!a.unit.trim()) issues.push(`${name}: indica la unidad de medida.`);
     if (a.done === '' || !Number.isFinite(Number(a.done)) || Number(a.done) < 0) issues.push(`${name}: captura el Realizado (R).`);
+    if (Number(a.done) > 0 && !a.done_date) issues.push(`${name}: indica la fecha de realización.`);
+    if (a.done_date && (a.done_date < min || a.done_date > max)) issues.push(`${name}: la fecha debe corresponder al trimestre del informe.`);
+    if (a.done !== '' && Number(a.done) === 0 && !a.shortfall_reason.trim()) issues.push(`${name}: explica por qué no se realizó.`);
     if (!a.description.trim()) issues.push(`${name}: describe las actividades desarrolladas.`);
+    if (a.evidence_url.trim()) {
+      try {
+        const url = new URL(a.evidence_url);
+        if (url.protocol !== 'https:' || !['drive.google.com', 'docs.google.com'].includes(url.hostname)) {
+          issues.push(`${name}: la evidencia debe ser un enlace HTTPS de Google Drive.`);
+        }
+      } catch {
+        issues.push(`${name}: la evidencia debe ser un enlace HTTPS de Google Drive.`);
+      }
+    }
   });
   return issues;
 }
@@ -173,6 +191,7 @@ export function pendingIssues(report) {
 /** Mínimo para guardar un borrador. */
 export function validate(report) {
   if (!report.quarter) return 'Selecciona un trimestre antes de guardar.';
+  if (!report.pat_plan_id) return 'Selecciona el PAT que corresponde a este informe.';
   if (!report.work_area.trim()) return 'Completa el área de trabajo antes de guardar.';
   if (!report.actions.length) return 'Agrega al menos una acción antes de guardar.';
   return '';

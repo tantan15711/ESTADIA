@@ -9,7 +9,7 @@ Django debe correr en `http://127.0.0.1:8000`. Instalacion y cuentas:
 ```text
 src/features/pat/                 PAT: listado, captura, evaluacion y estilos
 src/features/informe-trimestral/  Pantalla del Informe Trimestral y sus estilos
-src/features/seguimiento/        Panel Superadmin, graficas, entregas y permisos
+src/features/seguimiento/        Panel del Titular de Planeación, gráficas, entregas y permisos
 src/features/otros/               Inicio, login, catalogo y documentos anteriores
 src/components/                   Componentes compartidos, no formularios completos
 src/api/client.js                 Conexion HTTP con Django
@@ -35,7 +35,7 @@ src/styles.css                    Estilos generales
 Cada modulo tiene su propio README. El Informe Trimestral ahora abre una bandeja
 operativa de captura y revision, implementada en seguimiento/DeliveryPanel.jsx.
 QuarterlyReportPage.jsx es su entrada; legacy/InformeTrimestralForm.jsx solo sirve
-a documentos antiguos. El panel Superadmin vive en seguimiento/ControlPage.jsx;
+a documentos antiguos. El panel del Titular de Planeación vive en seguimiento/ControlPage.jsx;
 graficas en ReportSummary.jsx y permisos individuales en PeoplePanel.jsx.
 Consultar [Control de Planeacion](../docs/CONTROL_PLANEACION.md) para reglas y limites.
 

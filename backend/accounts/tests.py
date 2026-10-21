@@ -3,7 +3,7 @@
 from django.core.cache import cache
 from django.test import TestCase
 from rest_framework.test import APIClient
-from .models import User
+from .models import Department, User
 
 
 class SessionTests(TestCase):
@@ -49,6 +49,20 @@ class SessionTests(TestCase):
         self.client.cookies['sessionid'] = session_id
         self.assertEqual(self.client.get('/api/v1/auth/me/').status_code, 403)
 
+    def test_session_distinguishes_supervisor_position_from_affiliation(self):
+        department = Department.objects.create(name='Área de prueba')
+        boss = User.objects.create_user('Jefa de prueba', role=User.Role.DIRECTOR,
+            department=department, affiliation='Área de adscripción', position='Directora institucional')
+        self.user.department = department
+        self.user.department_text = 'Departamento escrito'
+        self.user.immediate_supervisor = boss
+        self.user.save(update_fields=['department', 'department_text', 'immediate_supervisor'])
+        response = self.sign_in()
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['user']['immediate_supervisor_position'], 'Directora institucional')
+        self.assertEqual(response.json()['user']['affiliation'], 'Área de prueba')
+        self.assertEqual(response.json()['user']['department_text'], 'Departamento escrito')
+
     def test_inactive_user_cannot_login(self):
         self.user.is_active = False
         self.user.save()
@@ -74,6 +88,7 @@ class SessionTests(TestCase):
     def test_superuser_gets_correct_role(self):
         user = User.objects.create_superuser('root', password='Test-only-password-123!')
         self.assertEqual(user.role, User.Role.SUPERADMIN)
+        self.assertEqual(user.get_role_display(), 'Titular de Planeación')
 
     def test_login_rate_limit(self):
         token = self.csrf()

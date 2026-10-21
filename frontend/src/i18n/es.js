@@ -32,10 +32,12 @@ const events = {
   window_saved: 'Configuración del periodo', report_access_changed: 'Cambio del permiso de envío',
   extension_requested: 'Solicitud de prórroga', extension_decided: 'Resolución de prórroga',
   government_decided: 'Dictamen para gobierno',
+  exempted: 'Exención', exemption_revoked: 'Revocación de exención',
+  historical_access_changed: 'Cambio de acceso histórico',
 };
 const states = {
   draft: 'Borrador', boss: 'Revisión del jefe', planning: 'Revisión de Planeación',
-  correction: 'Corrección requerida', accepted: 'Aceptado', pending: 'Pendiente',
+  correction: 'Corrección requerida', accepted: 'Aceptado', exempt: 'Exento', pending: 'Pendiente',
   granted: 'Concedida', denied: 'Denegada', pat: 'PAT', report: 'Informe trimestral',
 };
 

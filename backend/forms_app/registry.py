@@ -20,6 +20,7 @@ YES_NO = {'type': 'string', 'enum': ['', 'si', 'no']}
 INFORME_ACTION = {
     'type': 'object', 'title': 'Acción',
     'properties': {
+        'entry_id': _text(36, 'Identificador estable de la acción'),
         'number': _text(30, 'Número de acción'),
         'pide': _text(150, 'PIDE'), 'cacei': _text(150, 'CACEI'), 'seaes': _text(150, 'SEAES'),
         'pide_code': _text(150, 'Código PIDE'), 'cacei_code': _text(150, 'Código CACEI'),
@@ -52,9 +53,9 @@ FORM_DEFINITIONS = [
         'data_schema': {'type': 'object', 'properties': {'observaciones': NOTES}, 'additionalProperties': False},
     },
     {
-        # Esquema 2: acciones repetibles. Migración de datos: forms_app/0004_informe_trimestral_acciones.
+        # Esquema 3: identificadores estables para enlazar acciones con la revisión oficial.
         'code': 'informe-trimestral', 'name': 'Informe Trimestral',
-        'periods_per_year': 4, 'schema_version': 2,
+        'periods_per_year': 4, 'schema_version': 3,
         'data_schema': {'type': 'object', 'properties': {
             # Claves del esquema 1: se conservan porque seguimiento/ y los borradores previos las usan.
             'area_trabajo': {'type': 'string', 'maxLength': 150, 'title': 'Área de trabajo'},

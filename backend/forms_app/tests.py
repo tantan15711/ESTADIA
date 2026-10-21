@@ -2,8 +2,12 @@
 
 from django.core.management import call_command
 from django.test import TestCase
+from django.utils import timezone
+from datetime import timedelta
 from rest_framework.test import APIClient
 from accounts.models import Department, User
+from planning.models import AnnualPlan
+from oversight.models import Obligation, ObligationReviewStep, ReportingWindow
 from .models import AuditEvent, FormDefinition, Record
 
 
@@ -41,17 +45,51 @@ class DraftTests(TestCase):
         return {'form': 'informe-trimestral', 'title': 'Captura de prueba', 'year': 2026, 'period': 2,
                 'data': {'area_trabajo': 'Planeación'}, **extra}
 
+    def test_delete_own_unsent_report_clears_prepared_delivery(self):
+        now = timezone.now()
+        window = ReportingWindow.objects.create(kind='report', year=2026, quarter=1,
+            opens_at=now-timedelta(days=1), closes_at=now+timedelta(days=1), evaluation_date=now.date())
+        delivery = Obligation.objects.create(window=window, owner=self.owner, department=self.department,
+                                              supervisor=self.director, source_record=self.record)
+        AuditEvent.objects.create(record=self.record, actor=self.owner, action='created', version=1)
+        self.assertTrue(self.client.get(self.url).data['can_delete'])
+        self.assertEqual(self.client.delete(self.url, {'version': 1}, format='json').status_code, 204)
+        self.assertFalse(Record.objects.filter(pk=self.record.pk).exists())
+        self.assertFalse(AuditEvent.objects.filter(record_id=self.record.pk).exists())
+        delivery.refresh_from_db()
+        self.assertIsNone(delivery.source_record_id)
+
+    def test_delete_report_requires_owner_version_and_never_sent(self):
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.delete(self.url, {'version': 1}, format='json').status_code, 403)
+        self.client.force_authenticate(self.owner)
+        self.assertEqual(self.client.delete(self.url, {'version': 2}, format='json').status_code, 409)
+        self.assertEqual(self.client.delete(self.url, {}, format='json').status_code, 400)
+        now = timezone.now()
+        window = ReportingWindow.objects.create(kind='report', year=2026, quarter=1,
+            opens_at=now-timedelta(days=1), closes_at=now+timedelta(days=1), evaluation_date=now.date())
+        Obligation.objects.create(window=window, owner=self.owner, department=self.department,
+                                  supervisor=self.director, source_record=self.record,
+                                  state='accepted', submitted_at=now)
+        self.assertFalse(self.client.get(self.url).data['can_delete'])
+        self.assertIn(self.client.delete(self.url, {'version': 1}, format='json').status_code, (403,))
+        self.assertTrue(Record.objects.filter(pk=self.record.pk).exists())
+
     def test_anonymous_cannot_read_catalog_or_drafts(self):
         self.client.force_authenticate(None)
         self.assertEqual(self.client.get('/api/v1/forms/').status_code, 403)
         self.assertEqual(self.client.get(self.url).status_code, 403)
 
     def test_create_persists_owner_and_department_on_server(self):
+        self.owner.department_text = 'Departamento de prueba'
+        self.owner.save(update_fields=['department_text'])
         response = self.client.post('/api/v1/records/', self.payload(), format='json')
         self.assertEqual(response.status_code, 201, response.data)
         saved = Record.objects.get(pk=response.data['id'])
         self.assertEqual(saved.owner, self.owner)
         self.assertEqual(saved.department, self.department)
+        self.assertEqual(saved.department_text, 'Departamento de prueba')
+        self.assertEqual(response.data['department_text'], 'Departamento de prueba')
         self.assertEqual(saved.data['area_trabajo'], 'Planeación')
         self.assertEqual(AuditEvent.objects.filter(record=saved, action='created').count(), 1)
         another_session = APIClient()
@@ -60,6 +98,7 @@ class DraftTests(TestCase):
 
     def test_ownership_and_workflow_cannot_be_forged(self):
         for field, value in [('owner', self.colleague.pk), ('department', str(self.other_department.pk)),
+                             ('department_text', 'Departamento falsificado'),
                              ('status', 'approved'), ('schema_version', 99)]:
             response = self.client.post('/api/v1/records/', self.payload(**{field: value}), format='json')
             self.assertEqual(response.status_code, 400, field)
@@ -68,6 +107,14 @@ class DraftTests(TestCase):
         self.client.force_authenticate(User.objects.create_user('unassigned'))
         self.assertEqual(self.client.post('/api/v1/records/', self.payload(), format='json').status_code, 403)
 
+    def test_senior_cannot_create_own_report(self):
+        senior = User.objects.create_user('jefe-superior-informe', role=User.Role.SENIOR,
+                                          department=self.department)
+        self.client.force_authenticate(senior)
+        response = self.client.post('/api/v1/records/', self.payload(), format='json')
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(Record.objects.filter(owner=senior).exists())
+
     def test_workers_cannot_see_colleagues_or_other_departments(self):
         for user in [self.colleague, self.outsider]:
             self.client.force_authenticate(user)
@@ -75,15 +122,33 @@ class DraftTests(TestCase):
             self.assertEqual(self.client.get('/api/v1/records/').data['count'], 0)
             self.assertEqual(self.client.patch(self.url, {'title': 'Forged', 'version': 1}, format='json').status_code, 404)
 
-    def test_director_can_read_department_but_not_edit_others(self):
+    def test_director_cannot_read_unassigned_colleague_in_same_department(self):
         self.client.force_authenticate(self.director)
         response = self.client.get(self.url)
-        self.assertEqual(response.status_code, 200)
-        self.assertFalse(response.data['can_edit'])
-        self.assertEqual(self.client.patch(self.url, {'title': 'Change', 'version': 1}, format='json').status_code, 403)
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(self.client.patch(self.url, {'title': 'Change', 'version': 1}, format='json').status_code, 404)
         foreign = Record.objects.create(title='Foreign', form_id='informe-trimestral', owner=self.outsider,
             department=self.other_department, year=2026, period=1)
         self.assertEqual(self.client.get(f'/api/v1/records/{foreign.pk}/').status_code, 404)
+
+    def test_only_assigned_reviewers_can_read_report(self):
+        senior = User.objects.create_user('jefe superior', role=User.Role.SENIOR,
+                                          department=self.department)
+        other_director = User.objects.create_user('otro director', role=User.Role.DIRECTOR,
+                                                  department=self.department)
+        now = timezone.now()
+        window = ReportingWindow.objects.create(kind='report', year=2026, quarter=1,
+            opens_at=now-timedelta(days=1), closes_at=now+timedelta(days=1), evaluation_date=now.date())
+        item = Obligation.objects.create(window=window, owner=self.owner,
+            department=self.department, supervisor=self.director, source_record=self.record)
+        ObligationReviewStep.objects.create(obligation=item, reviewer=self.director, position=0)
+        ObligationReviewStep.objects.create(obligation=item, reviewer=senior, position=1)
+        for reviewer in (self.director, senior):
+            self.client.force_authenticate(reviewer)
+            self.assertEqual(self.client.get(self.url).status_code, 200)
+            self.assertEqual(self.client.patch(self.url, {'version': 1, 'title': 'Cambio'}, format='json').status_code, 403)
+        self.client.force_authenticate(other_director)
+        self.assertEqual(self.client.get(self.url).status_code, 404)
 
     def test_superuser_can_manage_records(self):
         self.client.force_authenticate(self.admin)
@@ -120,8 +185,33 @@ class DraftTests(TestCase):
     def test_partial_data_is_valid_for_drafts(self):
         self.assertEqual(self.client.post('/api/v1/records/', self.payload(data={}), format='json').status_code, 201)
 
-    def test_no_deletion_until_workflow_is_approved(self):
-        self.assertEqual(self.client.delete(self.url).status_code, 405)
+    def test_quarterly_year_is_fixed_after_creation(self):
+        response = self.client.patch(self.url, {'year': 2027, 'version': 1}, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(Record.objects.get(pk=self.record.pk).year, 2026)
+        response = self.client.post('/api/v1/records/', self.payload(data={'month_year': '2027-01'}), format='json')
+        self.assertEqual(response.status_code, 400)
+
+    def test_quarterly_pat_must_match_owner_area_and_year(self):
+        own = AnnualPlan.objects.create(owner=self.owner, department=self.department, year=2026)
+        colleague = AnnualPlan.objects.create(owner=self.colleague, department=self.department, year=2026)
+        other_year = AnnualPlan.objects.create(owner=self.owner, department=self.department, year=2027)
+        for plan in (colleague, other_year):
+            response = self.client.post('/api/v1/records/', self.payload(data={'pat_plan_id': str(plan.pk)}), format='json')
+            self.assertEqual(response.status_code, 400, response.data)
+        response = self.client.post('/api/v1/records/', self.payload(data={'pat_plan_id': str(own.pk)}), format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        other_own = AnnualPlan.objects.create(owner=self.owner, department=self.department, year=2026)
+        foreign_action = other_own.actions.create(number=1, description='Otra planeación')
+        response = self.client.post('/api/v1/records/', self.payload(data={
+            'pat_plan_id': str(own.pk), 'actions': [{'pat_action_id': str(foreign_action.pk)}],
+        }), format='json')
+        self.assertEqual(response.status_code, 400, response.data)
+        response = self.client.patch(self.url, {'version': 1, 'data': {'pat_plan_id': str(colleague.pk)}}, format='json')
+        self.assertEqual(response.status_code, 400)
+
+    def test_delete_requires_version(self):
+        self.assertEqual(self.client.delete(self.url).status_code, 400)
 
     def test_filter_validation_and_matching(self):
         self.assertEqual(self.client.get('/api/v1/records/?year=bad').status_code, 400)
@@ -145,5 +235,6 @@ class DraftTests(TestCase):
         self.assertEqual(form.name, 'Institutional name')
 
     def test_schema_change_requires_migration(self):
-        FormDefinition.objects.filter(pk='informe-trimestral').update(schema_version=3)
+        form = FormDefinition.objects.get(pk='informe-trimestral')
+        FormDefinition.objects.filter(pk=form.pk).update(schema_version=form.schema_version + 1)
         self.assertEqual(self.client.patch(self.url, {'title': 'Change', 'version': 1}, format='json').status_code, 400)

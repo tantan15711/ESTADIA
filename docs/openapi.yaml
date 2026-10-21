@@ -51,8 +51,7 @@ paths:
   /api/v1/annual-plans/:
     get:
       operationId: annual_plans_list
-      description: GET/POST/PATCH de PAT; version obligatoria para cada escritura
-        existente.
+      description: Captura de PAT; PATCH y DELETE requieren la versión vigente.
       parameters:
       - name: page
         required: false
@@ -81,8 +80,7 @@ paths:
           description: ''
     post:
       operationId: annual_plans_create
-      description: GET/POST/PATCH de PAT; version obligatoria para cada escritura
-        existente.
+      description: Captura de PAT; PATCH y DELETE requieren la versión vigente.
       tags:
       - annual-plans
       requestBody:
@@ -103,8 +101,7 @@ paths:
   /api/v1/annual-plans/{id}/:
     get:
       operationId: annual_plans_retrieve
-      description: GET/POST/PATCH de PAT; version obligatoria para cada escritura
-        existente.
+      description: Captura de PAT; PATCH y DELETE requieren la versión vigente.
       parameters:
       - in: path
         name: id
@@ -127,8 +124,7 @@ paths:
           description: ''
     patch:
       operationId: annual_plans_partial_update
-      description: GET/POST/PATCH de PAT; version obligatoria para cada escritura
-        existente.
+      description: Captura de PAT; PATCH y DELETE requieren la versión vigente.
       parameters:
       - in: path
         name: id
@@ -145,6 +141,57 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/PatchedAnnualPlanRequest'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnualPlan'
+          description: ''
+    delete:
+      operationId: annual_plans_destroy
+      description: El propietario retira un borrador no enviado; la obligación queda
+        pendiente.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+          title: Identificador
+        description: Un Cadena UUID que identifique este programa anual de trabajo.
+        required: true
+      tags:
+      - annual-plans
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/v1/annual-plans/{id}/evaluation/:
+    post:
+      operationId: annual_plans_evaluation_create
+      description: Guarda la evaluación del mismo ejercicio sin reabrir la planeación
+        aprobada.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+          title: Identificador
+        description: Un Cadena UUID que identifique este programa anual de trabajo.
+        required: true
+      tags:
+      - annual-plans
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EvaluationInputRequest'
+        required: true
       security:
       - cookieAuth: []
       responses:
@@ -370,6 +417,36 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/control/action-assessments/{action_id}/:
+    post:
+      operationId: control_action_assessments_create
+      description: Only the titular decides whether an annual PAT action counts as
+        fulfilled.
+      parameters:
+      - in: path
+        name: action_id
+        schema:
+          type: string
+          pattern: ^[0-9a-f-]+$
+        required: true
+      tags:
+      - control
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ActionAssessmentInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/control/assign/:
     post:
       operationId: control_assign_create
@@ -380,6 +457,29 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/AssignmentInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/control/assign-bulk/:
+    post:
+      operationId: control_assign_bulk_create
+      description: Abre el periodo y crea solo las entregas elegidas, con su jefe
+        vigente.
+      tags:
+      - control
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BulkAssignmentInputRequest'
         required: true
       security:
       - cookieAuth: []
@@ -408,6 +508,36 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/DeliveryInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/control/exemptions/{item_id}/:
+    post:
+      operationId: control_exemptions_create
+      description: Exime solo entregas nunca enviadas; revocar conserva la decisión
+        en auditoría.
+      parameters:
+      - in: path
+        name: item_id
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      tags:
+      - control
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExemptionInputRequest'
         required: true
       security:
       - cookieAuth: []
@@ -489,6 +619,65 @@ paths:
                 type: object
                 additionalProperties: {}
           description: ''
+  /api/v1/control/historical-access/{item_id}/:
+    post:
+      operationId: control_historical_access_create
+      description: Reabre a una persona sin cambiar el calendario de los demás.
+      parameters:
+      - in: path
+        name: item_id
+        schema:
+          type: string
+          pattern: ^\d+$
+        required: true
+      tags:
+      - control
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HistoricalAccessInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/control/prepare-record/{record_id}/:
+    post:
+      operationId: control_prepare_record_create
+      description: Copy a saved DP-RG.02 into its assigned delivery, preserving the
+        source.
+      parameters:
+      - in: path
+        name: record_id
+        schema:
+          type: string
+          pattern: ^[0-9a-f-]+$
+        required: true
+      tags:
+      - control
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PrepareRecordInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
   /api/v1/control/report-access/{user_id}/:
     post:
       operationId: control_report_access_create
@@ -508,6 +697,29 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/ReportAccessInputRequest'
+        required: true
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: {}
+          description: ''
+  /api/v1/control/supervisor-group/:
+    post:
+      operationId: control_supervisor_group_create
+      description: Asigna trabajadores activos del área y conserva jefes de entregas
+        previas.
+      tags:
+      - control
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SupervisorGroupInputRequest'
         required: true
       security:
       - cookieAuth: []
@@ -627,8 +839,8 @@ paths:
   /api/v1/records/:
     get:
       operationId: records_list
-      description: Lista, crea, consulta y actualiza borradores; no admite PUT ni
-        DELETE.
+      description: Lista, crea y edita capturas; DELETE solo retira borradores no
+        enviados.
       parameters:
       - in: query
         name: form
@@ -661,8 +873,8 @@ paths:
           description: ''
     post:
       operationId: records_create
-      description: Lista, crea, consulta y actualiza borradores; no admite PUT ni
-        DELETE.
+      description: Lista, crea y edita capturas; DELETE solo retira borradores no
+        enviados.
       tags:
       - records
       requestBody:
@@ -683,8 +895,8 @@ paths:
   /api/v1/records/{id}/:
     get:
       operationId: records_retrieve
-      description: Lista, crea, consulta y actualiza borradores; no admite PUT ni
-        DELETE.
+      description: Lista, crea y edita capturas; DELETE solo retira borradores no
+        enviados.
       parameters:
       - in: path
         name: id
@@ -707,8 +919,8 @@ paths:
           description: ''
     patch:
       operationId: records_partial_update
-      description: Lista, crea, consulta y actualiza borradores; no admite PUT ni
-        DELETE.
+      description: Lista, crea y edita capturas; DELETE solo retira borradores no
+        enviados.
       parameters:
       - in: path
         name: id
@@ -734,8 +946,45 @@ paths:
               schema:
                 $ref: '#/components/schemas/Record'
           description: ''
+    delete:
+      operationId: records_destroy
+      description: Borra un informe propio aún no enviado sin eliminar su entrega
+        esperada.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+          title: Identificador
+        description: Un Cadena UUID que identifique este registro.
+        required: true
+      tags:
+      - records
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
 components:
   schemas:
+    ActionAssessmentInputRequest:
+      type: object
+      description: La ausencia de dictamen usa version 0; cada cambio exige fundamento.
+      properties:
+        version:
+          type: integer
+          minimum: 0
+        fulfilled:
+          type: boolean
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 3000
+      required:
+      - fulfilled
+      - reason
+      - version
     ActionEnum:
       enum:
       - submit
@@ -828,11 +1077,8 @@ components:
           title: Área de adscripción
           maxLength: 150
         evaluation_achievements:
-          type: array
-          items:
-            type: string
-            maxLength: 2000
-          maxItems: 100
+          readOnly: true
+          title: Logros del año evaluado
         responsible_position:
           type: string
           title: Cargo del responsable
@@ -851,12 +1097,12 @@ components:
           maxLength: 150
         evaluation_causes:
           type: string
+          readOnly: true
           title: Causas de metas no logradas
-          maxLength: 10000
         next_year_decisions:
           type: string
+          readOnly: true
           title: Decisiones para el siguiente año
-          maxLength: 10000
         status:
           type: string
           readOnly: true
@@ -868,6 +1114,9 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/PlannedAction'
+        legacy_prior_year_evaluation:
+          readOnly: true
+          title: Evaluación anterior archivada
         created_at:
           type: string
           format: date-time
@@ -881,19 +1130,46 @@ components:
         can_edit:
           type: boolean
           readOnly: true
+        can_delete:
+          type: boolean
+          readOnly: true
         workflow_state:
           type: string
           readOnly: true
+        can_evaluate:
+          type: boolean
+          readOnly: true
+        evaluation_block_reason:
+          type: string
+          readOnly: true
+        evaluation_progress:
+          type: array
+          items: {}
+          readOnly: true
+        review_feedback:
+          type: object
+          additionalProperties: {}
+          nullable: true
+          readOnly: true
       required:
+      - can_delete
       - can_edit
+      - can_evaluate
       - created_at
       - department
       - department_name
       - document_code
+      - evaluation_achievements
+      - evaluation_block_reason
+      - evaluation_causes
+      - evaluation_progress
       - evaluation_year
       - id
+      - legacy_prior_year_evaluation
+      - next_year_decisions
       - owner
       - owner_name
+      - review_feedback
       - status
       - updated_at
       - workflow_state
@@ -916,12 +1192,6 @@ components:
           type: string
           title: Área de adscripción
           maxLength: 150
-        evaluation_achievements:
-          type: array
-          items:
-            type: string
-            maxLength: 2000
-          maxItems: 100
         responsible_position:
           type: string
           title: Cargo del responsable
@@ -938,14 +1208,6 @@ components:
           type: string
           title: Nombre del titular de Planeación
           maxLength: 150
-        evaluation_causes:
-          type: string
-          title: Causas de metas no logradas
-          maxLength: 10000
-        next_year_decisions:
-          type: string
-          title: Decisiones para el siguiente año
-          maxLength: 10000
         version:
           type: integer
           minimum: 1
@@ -979,6 +1241,27 @@ components:
       required:
       - csrf_token
       - user
+    BulkAssignmentInputRequest:
+      type: object
+      description: Seleccion explícita de destinatarios para un periodo ya configurado.
+      properties:
+        window:
+          type: integer
+          minimum: 1
+        version:
+          type: integer
+          minimum: 1
+        owners:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+          maxItems: 1000
+          minItems: 1
+      required:
+      - owners
+      - version
+      - window
     Csrf:
       type: object
       description: Describe el token que el cliente recibe por JSON, no leyendo cookies.
@@ -1037,9 +1320,27 @@ components:
           nullable: true
         explanation:
           type: string
-          maxLength: 3000
+          maxLength: 10000
         government_candidate:
           type: boolean
+        planned:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,10}(?:\.\d{0,2})?$
+          nullable: true
+        details:
+          type: string
+          maxLength: 10000
+        shortfall_reason:
+          type: string
+          maxLength: 5000
+        impact:
+          type: string
+          maxLength: 5000
+        evidence_url:
+          type: string
+          format: uri
+          maxLength: 500
       required:
       - action
       - description
@@ -1049,6 +1350,47 @@ components:
       - performed_on
       - realized
       - unit
+    EvaluationInputRequest:
+      type: object
+      description: Edición independiente, disponible solo al cerrar el ciclo anual.
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        evaluation_achievements:
+          type: array
+          items:
+            type: string
+            maxLength: 2000
+          maxItems: 100
+        evaluation_causes:
+          type: string
+          maxLength: 10000
+        next_year_decisions:
+          type: string
+          maxLength: 10000
+      required:
+      - evaluation_achievements
+      - evaluation_causes
+      - next_year_decisions
+      - version
+    ExemptionInputRequest:
+      type: object
+      description: Una exención cambia el denominador; requiere decisión del titular.
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        revoke:
+          type: boolean
+          default: false
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 3000
+      required:
+      - reason
+      - version
     ExtensionDecisionInputRequest:
       type: object
       description: Evita aceptar silenciosamente campos inventados, calculados o protegidos.
@@ -1159,6 +1501,25 @@ components:
           type: string
       required:
       - status
+    HistoricalAccessInputRequest:
+      type: object
+      description: Permiso individual temporal para informes de ejercicios cerrados.
+      properties:
+        version:
+          type: integer
+          minimum: 1
+        until:
+          type: string
+          format: date-time
+          nullable: true
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 3000
+      required:
+      - reason
+      - until
+      - version
     KindEnum:
       enum:
       - pat
@@ -1247,12 +1608,6 @@ components:
           type: string
           title: Área de adscripción
           maxLength: 150
-        evaluation_achievements:
-          type: array
-          items:
-            type: string
-            maxLength: 2000
-          maxItems: 100
         responsible_position:
           type: string
           title: Cargo del responsable
@@ -1269,14 +1624,6 @@ components:
           type: string
           title: Nombre del titular de Planeación
           maxLength: 150
-        evaluation_causes:
-          type: string
-          title: Causas de metas no logradas
-          maxLength: 10000
-        next_year_decisions:
-          type: string
-          title: Decisiones para el siguiente año
-          maxLength: 10000
         version:
           type: integer
           minimum: 1
@@ -1422,6 +1769,19 @@ components:
         is_active:
           type: boolean
           title: Activo
+    PrepareRecordInputRequest:
+      type: object
+      description: Evita aceptar silenciosamente campos inventados, calculados o protegidos.
+      properties:
+        record_version:
+          type: integer
+          minimum: 1
+        obligation_version:
+          type: integer
+          minimum: 1
+      required:
+      - obligation_version
+      - record_version
     PriorPlan:
       type: object
       description: Identifica cada borrador anterior por separado; no los suma como
@@ -1577,7 +1937,18 @@ components:
           description: Orienta la interfaz; no sustituye la comprobacion de permisos
             del servidor.
           readOnly: true
+        can_delete:
+          type: boolean
+          readOnly: true
+        workflow_state:
+          type: string
+          readOnly: true
+        review_issues:
+          type: array
+          items: {}
+          readOnly: true
       required:
+      - can_delete
       - can_edit
       - created_at
       - department
@@ -1588,10 +1959,12 @@ components:
       - owner
       - owner_name
       - period
+      - review_issues
       - schema_version
       - status
       - title
       - updated_at
+      - workflow_state
       - year
     RecordRequest:
       type: object
@@ -1652,12 +2025,14 @@ components:
       enum:
       - superadmin
       - director
+      - jefe_superior
       - auxiliar
       - trabajador
       type: string
       description: |-
-        * `superadmin` - Superadministrador
+        * `superadmin` - Titular de Planeación
         * `director` - Director
+        * `jefe_superior` - Jefe superior
         * `auxiliar` - Auxiliar
         * `trabajador` - Trabajador
     SubmitPlanRequest:
@@ -1670,6 +2045,39 @@ components:
           minimum: 1
       required:
       - version
+    SupervisorGroupInputRequest:
+      type: object
+      description: Grupo completo de un director con la asignación observada por el
+        cliente.
+      properties:
+        director:
+          type: integer
+          minimum: 1
+        workers:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+          maxItems: 500
+        expected:
+          type: object
+          additionalProperties:
+            type: integer
+            minimum: 1
+            nullable: true
+        effective_from:
+          type: string
+          format: date
+        reason:
+          type: string
+          minLength: 1
+          maxLength: 500
+      required:
+      - director
+      - effective_from
+      - expected
+      - reason
+      - workers
     TransitionInputRequest:
       type: object
       description: Evita aceptar silenciosamente campos inventados, calculados o protegidos.
@@ -1683,6 +2091,12 @@ components:
           type: string
           default: ''
           maxLength: 3000
+        issues:
+          type: array
+          items:
+            type: object
+            additionalProperties: {}
+          maxItems: 200
       required:
       - action
       - version
@@ -1723,6 +2137,16 @@ components:
         department_name:
           type: string
           readOnly: true
+        affiliation:
+          type: string
+          title: Área de adscripción
+          description: Puede ser distinta del departamento; se copia a los nuevos
+            PAT.
+          maxLength: 150
+        position:
+          type: string
+          title: Cargo institucional
+          maxLength: 150
         is_superuser:
           type: boolean
           title: Es superusuario
@@ -1754,12 +2178,29 @@ components:
           readOnly: true
         immediate_supervisor_name:
           type: string
+          nullable: true
           readOnly: true
+        immediate_supervisor_position:
+          type: string
+          readOnly: true
+        planning_director_name:
+          type: string
+          nullable: true
+          readOnly: true
+        employment_started_on:
+          type: string
+          format: date
+          nullable: true
+          title: Inicio de funciones
+          description: Fecha real de incorporación. No la cambies para reutilizar
+            una cuenta de otra persona.
       required:
       - department_name
       - id
       - immediate_supervisor
       - immediate_supervisor_name
+      - immediate_supervisor_position
+      - planning_director_name
       - role_label
       - username
     WindowInputRequest:
@@ -1808,6 +2249,9 @@ components:
         enabled:
           type: boolean
           title: Habilitado
+        evaluation_open:
+          type: boolean
+          title: Evaluación anual habilitada
       required:
       - closes_at
       - enabled

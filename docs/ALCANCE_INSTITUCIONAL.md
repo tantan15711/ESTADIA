@@ -19,14 +19,15 @@ automaticamente; sus rutas/API siguen disponibles por compatibilidad.
 
 ## Roles y administracion
 
-Se mantienen Superadmin, Director, Auxiliar y Trabajador. El Dr. Castillo operara
-como Superadmin y tendra control completo, incluida la configuracion de fechas.
+En este corte se contemplaban Titular de Planeación, Director, Auxiliar y Trabajador.
+El Dr. Castillo opera como Titular de Planeación y tiene control completo, incluida
+la configuración de fechas. La implementación actual también incluye Jefe superior.
 El Director representa la revision del jefe inmediato. Planeacion cuenta con
-su titular y auxiliar; el auxiliar necesita monitoreo, sin atribuirle por defecto
-la decision final reservada al titular. Falta concretar asignacion de jefes y
-permisos del auxiliar sobre cada area. No identificar privilegios por nombre.
+su titular y auxiliar. En la implementación actual, el auxiliar con Monitoreo de
+Planeación puede aprobar la entrega final; esto no le concede las demás decisiones
+reservadas al titular. No identificar privilegios por nombre.
 
-Solo el Superadmin debe dar de alta usuarios y atender cambios de nombre,
+Solo el Titular de Planeación debe dar de alta usuarios y atender cambios de nombre,
 usuario y contrasena. No habra registro publico ni autoservicio de esos cambios.
 Las claves iniciales deben ser individuales, no una clave fija compartida o
 incluida en Git. Los cambios se auditan; nunca se recuperan claves en texto plano.
@@ -43,7 +44,7 @@ El servidor validara cada transicion, sus permisos y conflictos concurrentes.
 
 ## Fechas y bloqueo confirmados
 
-El Superadmin configurara apertura, cierre y prorrogas para PAT e informes,
+El Titular de Planeación configurará apertura, cierre y prórrogas para PAT e informes,
 incluido el corte anticipado de diciembre. No se fijaran fechas en React.
 Las excepciones deben identificar beneficiario, periodo, motivo, autorizador y
 vigencia, sin reabrir indiscriminadamente el sistema para todas las personas.
@@ -58,7 +59,7 @@ prorroga. No bloquear login ni las acciones necesarias para regularizarse.
 La politica debe aplicarse en la API, no solo mediante botones deshabilitados.
 
 Cada trimestre se evalua el anterior al inicio del siguiente; octubre-diciembre
-se evalua a inicios de diciembre. El dia exacto lo configura el Superadmin.
+se evalua a inicios de diciembre. El dia exacto lo configura el Titular de Planeación.
 Pendiente: acordar el tratamiento de actividades de diciembre posteriores al corte,
 para no contarlas como incumplidas antes de su fecha ni omitirlas definitivamente.
 
@@ -91,7 +92,7 @@ porcentajes. Los denominadores deben incluir a quienes no entregaron; una lista
 de documentos recibidos no basta para medir cumplimiento institucional.
 
 El area puede proponer una actividad como apta para reportar al gobierno. Esa
-marca no equivale a aprobacion. El Superadmin necesita una bandeja para revisar,
+marca no equivale a aprobacion. El Titular de Planeación necesita una bandeja para revisar,
 aceptar o descartar cada propuesta con motivo e historial antes del reporte general.
 No decidir idoneidad automaticamente por palabras como inventario.
 
@@ -110,7 +111,7 @@ vacia navegable; no debe anunciarse como terminado ni listo para produccion.
 ## Siguiente implementacion y criterios de aceptacion
 
 1. Modelar asignaciones de jefe, periodos, ventanas y excepciones; migraciones y
-   pruebas de limites de fecha, zona horaria y permisos del Superadmin.
+   pruebas de limites de fecha, zona horaria y permisos del Titular de Planeación.
 2. Implementar flujo de revision con historial: trabajador no puede aprobar,
    jefe no puede revisar otra area y rechazo sin motivo no se acepta.
 3. Implementar informe vinculado al PAT: cobertura de acciones del trimestre,

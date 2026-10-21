@@ -92,6 +92,8 @@ export const patApi = {
   get: (id) => request(`/annual-plans/${id}/`),
   create: (data) => request('/annual-plans/', { method: 'POST', body: data }),
   update: (id, data) => request(`/annual-plans/${id}/`, { method: 'PATCH', body: data }),
+  remove: (id, version) => request(`/annual-plans/${id}/`, { method: 'DELETE', body: { version } }),
+  evaluate: (id, data) => request(`/annual-plans/${id}/evaluation/`, { method: 'POST', body: data }),
   // Django vincula la obligación asignada y envía la versión exacta de forma atómica.
   submit: (id, version) => request(`/annual-plans/${id}/submit/`, { method: 'POST', body: { version } }),
   priorYear: (year, plan) => request(`/annual-plans/prior-year/?${new URLSearchParams({ year, ...(plan ? { plan } : {}) })}`),
@@ -107,4 +109,5 @@ export const recordsApi = {
   get: (id) => request(`/records/${id}/`),
   create: (record) => request('/records/', { method: 'POST', body: record }),
   update: (id, record) => request(`/records/${id}/`, { method: 'PATCH', body: record }),
+  remove: (id, version) => request(`/records/${id}/`, { method: 'DELETE', body: { version } }),
 };

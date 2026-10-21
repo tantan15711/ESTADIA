@@ -4,8 +4,10 @@ from django.contrib import admin
 from django.contrib.auth.admin import GroupAdmin, UserAdmin
 from django.contrib.auth.models import Group
 from django.db.models import Q
-from .models import Department, User
-from .forms import SgoePasswordChangeForm, SgoeUserCreationForm
+from .models import AssignmentHistory, Department, User
+from .assignment import record_assignment
+from .forms import SgoePasswordChangeForm, SgoeUserCreationForm, SgoeUserChangeForm
+from forms_app.admin import ReadOnlyAdmin
 
 
 def permission_label(permission):
@@ -37,13 +39,14 @@ class SpanishPermissionsMixin:
 
 @admin.register(User)
 class SgoeUserAdmin(SpanishPermissionsMixin, UserAdmin):
-    """Anade rol y departamento sin reemplazar la gestion de claves de Django."""
+    """Añade identidad institucional sin reemplazar la gestión de claves de Django."""
 
-    fieldsets = UserAdmin.fieldsets + (('SGOE', {'fields': ('role', 'department', 'immediate_supervisor', 'planning_access')}),)
+    fieldsets = UserAdmin.fieldsets + (('SGOE', {'fields': ('role', 'department', 'department_text', 'position', 'immediate_supervisor', 'employment_started_on', 'planning_access', 'assignment_effective_from', 'assignment_reason')}),)
     add_form = SgoeUserCreationForm
+    form = SgoeUserChangeForm
     change_password_form = SgoePasswordChangeForm
-    add_fieldsets = UserAdmin.add_fieldsets + (('SGOE', {'fields': ('role', 'department', 'immediate_supervisor', 'planning_access')}),)
-    list_display = ('username', 'role', 'department', 'immediate_supervisor', 'is_active')
+    add_fieldsets = UserAdmin.add_fieldsets + (('SGOE', {'fields': ('role', 'department', 'department_text', 'position', 'immediate_supervisor', 'employment_started_on', 'planning_access', 'assignment_effective_from', 'assignment_reason')}),)
+    list_display = ('username', 'role', 'department', 'department_text', 'immediate_supervisor', 'is_active')
     list_select_related = ('department', 'immediate_supervisor')
 
     def formfield_for_foreignkey(self, db_field, request, **kwargs):
@@ -54,7 +57,7 @@ class SgoeUserAdmin(SpanishPermissionsMixin, UserAdmin):
         """
         if db_field.name == 'immediate_supervisor':
             kwargs['queryset'] = User.objects.filter(is_active=True).filter(
-                Q(role=User.Role.DIRECTOR) | Q(is_superuser=True)
+                Q(role__in=[User.Role.DIRECTOR, User.Role.SENIOR]) | Q(is_superuser=True)
             ).order_by('username')
         return super().formfield_for_foreignkey(db_field, request, **kwargs)
 
@@ -66,8 +69,40 @@ class SgoeUserAdmin(SpanishPermissionsMixin, UserAdmin):
     has_change_permission = has_view_permission
     has_delete_permission = has_view_permission
 
+    def save_model(self, request, obj, form, change):
+        before = User.objects.filter(pk=obj.pk).values('department_id', 'immediate_supervisor_id').first() if change else None
+        super().save_model(request, obj, form, change)
+        record_assignment(obj, before['department_id'] if before else None,
+                          before['immediate_supervisor_id'] if before else None,
+                          request.user, form.cleaned_data.get('assignment_effective_from'),
+                          form.cleaned_data.get('assignment_reason', ''))
 
-admin.site.register(Department)
+
+@admin.register(Department)
+class DepartmentAdmin(admin.ModelAdmin):
+    """El titular mantiene el catálogo de áreas usado para validar jefaturas."""
+
+    list_display = ('name', 'parent')
+    search_fields = ('name', 'parent__name')
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    has_add_permission = has_view_permission
+    has_change_permission = has_view_permission
+    has_delete_permission = has_view_permission
+
+
+@admin.register(AssignmentHistory)
+class AssignmentHistoryAdmin(ReadOnlyAdmin):
+    list_display = ('person', 'department', 'supervisor', 'effective_from', 'effective_until', 'actor')
+    list_filter = ('department', 'effective_from')
+
+    def has_view_permission(self, request, obj=None):
+        return request.user.is_superuser
+
+    def has_module_permission(self, request):
+        return request.user.is_superuser
 admin.site.unregister(Group)
 
 

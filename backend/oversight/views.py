@@ -17,17 +17,24 @@ from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from accounts.serializers import UserSerializer
-from planning.models import AnnualPlan
-from .models import ReportingWindow, Obligation, Extension, GovernmentDecision
-from .serializers import (WindowInput, AssignmentInput, SupervisorGroupInput, DeliveryInput, TransitionInput,
-                          ExtensionInput, ExtensionDecisionInput, GovernmentInput, ReportAccessInput)
-from .services import (monitoring, visible_obligations, deadline, overdue, guard_new_work,
+from accounts.assignment import record_assignment
+from accounts.models import AssignmentHistory
+from forms_app.models import Record
+from forms_app.views import Conflict
+from planning.models import AnnualPlan, PlannedAction
+from .models import ReportingWindow, Obligation, Extension, GovernmentDecision, ActionAssessment
+from .serializers import (WindowInput, AssignmentInput, BulkAssignmentInput, SupervisorGroupInput, DeliveryInput, EntryInput,
+                          PrepareRecordInput, TransitionInput,
+                          ExtensionInput, ExtensionDecisionInput, GovernmentInput, ActionAssessmentInput, ReportAccessInput,
+                          ExemptionInput, HistoricalAccessInput)
+from .services import (monitoring, visible_obligations, reviewer_chain, create_review_steps, deadline, overdue, guard_new_work,
                        guard_version, guard_window, validate_report, transition, log_event, EDITABLE, submission_block_reason)
+from .report_bridge import entries_from_record
 
 
 def require_admin(user):
     if not user.is_superuser:
-        raise PermissionDenied('Esta operación está reservada al Superadmin.')
+        raise PermissionDenied('Esta operación está reservada al Titular de Planeación.')
 
 
 def parsed(serializer, data):
@@ -47,41 +54,42 @@ def locked_item(user, pk):
     return item
 
 
+def guard_delivery_capture(item, user):
+    """An overdue report or a correction remains editable for regularization."""
+    if item.state != 'correction' and not (item.window.kind == 'report' and timezone.now() > deadline(item)):
+        guard_new_work(user)
+        guard_window(item)
+
+
+def accepted_realized(action):
+    """Only accepted quarterly deliveries for the same PAT contribute to this action."""
+    amount = Decimal('0')
+    for item in Obligation.objects.filter(plan=action.plan, window__kind='report', state='accepted'):
+        for entry in item.entries:
+            if str(entry.get('action')) == str(action.pk):
+                amount += Decimal(str(entry['realized']))
+    return amount
+
+
 def window_data(window):
     return {'id': window.id, 'label': str(window), 'kind': window.kind, 'year': window.year,
             'quarter': window.quarter, 'opens_at': window.opens_at, 'closes_at': window.closes_at,
             'evaluation_date': window.evaluation_date, 'report_max_days': window.report_max_days,
-            'enabled': window.enabled, 'version': window.version}
-
-
-def assign_pat_workers(window, actor):
-    """Al habilitar un PAT, fija el jefe vigente de cada trabajador una sola vez."""
-    users = get_user_model().objects
-    workers = list(users.filter(role='trabajador', is_active=True).select_related(
-        'department', 'immediate_supervisor').order_by('pk'))
-    existing = set(Obligation.objects.filter(window=window).values_list('owner_id', flat=True))
-    pending = [worker for worker in workers if worker.pk not in existing]
-    missing = []
-    for worker in pending:
-        if not worker.department_id or not worker.immediate_supervisor_id:
-            missing.append(worker.username)
-            continue
-        try:
-            worker.validate_immediate_supervisor()
-        except ModelValidationError:
-            missing.append(worker.username)
-    if missing:
-        raise ValidationError('Antes de habilitar el PAT, asigna departamento y jefe inmediato válido a: ' + ', '.join(missing))
-    for worker in pending:
-        item = Obligation.objects.create(window=window, owner=worker, department=worker.department,
-                                         supervisor=worker.immediate_supervisor)
-        log_event(actor, 'assigned', item, extra={
-            'supervisor': item.supervisor_id, 'window': window.pk, 'owner': worker.pk})
+            'enabled': window.enabled, 'evaluation_open': window.evaluation_open, 'version': window.version}
 
 
 def item_data(item, user):
-    reviewer = item.owner_id != user.id and ((item.state == 'boss' and (item.supervisor_id == user.id or user.is_superuser)) or (item.state == 'planning' and user.is_superuser))
-    history = list(item.events.select_related('actor').values('action', 'note', 'created_at', 'actor__username', 'snapshot'))
+    chain = item.reviewers()
+    current_reviewer = item.current_reviewer() if item.state == 'boss' else None
+    reviewer = item.owner_id != user.id and ((item.state == 'boss' and (current_reviewer and current_reviewer.pk == user.id or user.is_superuser)) or (item.state == 'planning' and monitoring(user)))
+    approver = reviewer and (item.state == 'boss' or monitoring(user))
+    history = list(item.events.select_related('actor').values(
+        'action', 'note', 'created_at', 'actor__username', 'actor__role', 'actor__is_superuser', 'snapshot'))
+    final_approval = next((event for event in history if event['action'] == 'approve'
+                           and event['snapshot'].get('state') == 'accepted'), None) if item.state == 'accepted' else None
+    approved_as = (final_approval['snapshot'].get('approved_as') or
+                   ('superadmin' if final_approval['actor__is_superuser'] else
+                    'auxiliar' if final_approval['actor__role'] == 'auxiliar' else None)) if final_approval else None
     sends = [{'at': h['snapshot'].get('submitted_at') or h['created_at'],
               'username': h['snapshot'].get('sender_username') or h['actor__username'],
               'name': h['snapshot'].get('sender_name') or h['actor__username'],
@@ -95,15 +103,27 @@ def item_data(item, user):
             'owner_name': item.owner.get_full_name() or item.owner.username,
             'department': item.department.name, 'supervisor': item.supervisor_id,
             'supervisor_name': item.supervisor.get_full_name() or item.supervisor.username,
+            'reviewers': [person.get_full_name() or person.username for person in chain],
+            'review_index': item.review_index,
+            'current_reviewer_name': (current_reviewer.get_full_name() or current_reviewer.username) if current_reviewer else None,
             'plan': item.plan_id, 'plan_version': item.plan.version if item.plan_id else None,
+            'source_record': item.source_record_id,
             'state': item.state, 'state_label': item.get_state_display(), 'version': item.version,
+            'approved_by_role': {'superadmin': 'Titular de Planeación', 'auxiliar': 'Auxiliar de Planeación'}.get(approved_as),
             'entries': item.entries, 'submitted_at': item.submitted_at, 'late': item.late,
+            'exemption_reason': item.exemption_reason, 'exempted_at': item.exempted_at,
+            'exempted_by': item.exempted_by_id,
+            'historical_access_until': item.historical_access_until,
+            'historical_access_reason': item.historical_access_reason,
             'first_submitted_at': sends[0]['at'] if sends else item.submitted_at,
             'submissions': sends, 'government_candidate': any(e.get('government_candidate') for e in received_entries),
             'submission_block_reason': block_reason,
             'can_submit': item.owner_id == user.id and item.state in EDITABLE and not block_reason,
             'deadline': deadline(item), 'overdue': item.state in EDITABLE and timezone.now() > deadline(item),
             'can_edit': item.owner_id == user.id and item.state in EDITABLE, 'can_review': reviewer,
+            'can_approve': approver,
+            'plan_actions': [{'id': str(a.pk), 'number': a.number, 'description': a.description}
+                             for a in item.plan.actions.filter(is_active=True)] if item.plan_id and item.window.kind == 'pat' else [],
             'history': history}
 
 
@@ -129,6 +149,9 @@ class ControlViewSet(viewsets.ViewSet):
                                      for a in p.actions.all() if a.is_active]} for p in plans]
         extensions = list(Extension.objects.filter(obligation_id__in=ids).order_by('-id').values(
             'id', 'obligation', 'reason', 'requested_until', 'status', 'granted_until', 'decision_note', 'created_at'))
+        assignments = list(AssignmentHistory.objects.select_related('person', 'department', 'supervisor', 'actor')
+                           .values('person_id', 'person__username', 'department__name', 'supervisor__username',
+                                   'effective_from', 'effective_until', 'reason', 'actor__username')[:500]) if user.is_superuser else []
         government, action_metrics = [], []
         # No se suma ni promedia porcentajes de unidades diferentes. Los avances
         # son incrementales y solo cuentan informes aceptados del mismo PAT.
@@ -155,16 +178,55 @@ class ControlViewSet(viewsets.ViewSet):
         for item in obligations:
             if item.window.kind != 'pat' or item.state != 'accepted':
                 continue
-            for a in item.plan.actions.filter(is_active=True):
+            for a in item.plan.actions.filter(is_active=True).select_related('assessment__actor'):
                 realized = totals.get((str(item.plan_id), str(a.id)), Decimal('0'))
                 percent = (realized / a.planned_quantity * 100).quantize(Decimal('.01')) if a.planned_quantity else None
-                action_metrics.append({'owner': item.owner.username, 'department': item.department.name,
+                assessment = getattr(a, 'assessment', None)
+                action_metrics.append({'action': a.id, 'owner': item.owner.username, 'department': item.department.name,
                                        'year': item.window.year, 'description': a.description, 'unit': a.unit,
-                                       'planned': a.planned_quantity, 'realized': realized, 'percentage': percent})
+                                       'planned': a.planned_quantity, 'realized': realized, 'percentage': percent,
+                                       'assessment': None if assessment is None else {
+                                           'fulfilled': assessment.fulfilled, 'reason': assessment.reason,
+                                           'version': assessment.version, 'actor': assessment.actor.username,
+                                           'updated_at': assessment.updated_at,
+                                           'stale': assessment.reviewed_realized != realized},
+                                       'can_assess': user.is_superuser})
         return Response({'windows': [window_data(w) for w in windows], 'obligations': [item_data(o, user) for o in obligations],
                          'people': UserSerializer(people, many=True).data, 'plans': plan_choices,
+                         'assignments': assignments,
                          'extensions': extensions, 'government': government, 'action_metrics': action_metrics,
                          'blocked': bool(overdue(user)) and not user.is_superuser})
+
+    @extend_schema(request=ActionAssessmentInput, responses=OpenApiTypes.OBJECT)
+    @action(detail=False, methods=['post'], url_path=r'action-assessments/(?P<action_id>[0-9a-f-]+)')
+    @transaction.atomic
+    def assess_action(self, request, action_id=None):
+        """Only the titular decides whether an annual PAT action counts as fulfilled."""
+        require_admin(request.user)
+        values = parsed(ActionAssessmentInput, request.data)
+        reason = values['reason'].strip()
+        if not reason:
+            raise ValidationError('Escribe el fundamento del dictamen.')
+        planned_action = get_object_or_404(PlannedAction.objects.select_for_update().select_related('plan'), pk=action_id, is_active=True)
+        obligation = get_object_or_404(Obligation, plan=planned_action.plan, window__kind='pat', state='accepted')
+        assessment = ActionAssessment.objects.select_for_update().filter(action=planned_action).first()
+        if values['version'] != (assessment.version if assessment else 0):
+            raise Conflict('El dictamen cambió. Recarga antes de volver a guardarlo.')
+        realized = accepted_realized(planned_action)
+        if assessment is None:
+            assessment = ActionAssessment(action=planned_action, version=1)
+        else:
+            assessment.version += 1
+        assessment.fulfilled = values['fulfilled']
+        assessment.reason = reason
+        assessment.reviewed_realized = realized
+        assessment.actor = request.user
+        assessment.save()
+        log_event(request.user, 'action_assessed', obligation, reason, extra={
+            'action_id': str(planned_action.pk), 'fulfilled': assessment.fulfilled,
+            'realized': str(realized), 'version': assessment.version})
+        return Response({'action': planned_action.pk, 'fulfilled': assessment.fulfilled,
+                         'reason': reason, 'version': assessment.version, 'realized': realized})
 
     @extend_schema(request=ReportAccessInput, responses=OpenApiTypes.OBJECT)
     @action(detail=False, methods=['post'], url_path=r'report-access/(?P<user_id>\d+)')
@@ -175,7 +237,7 @@ class ControlViewSet(viewsets.ViewSet):
         values = parsed(ReportAccessInput, request.data)
         person = get_object_or_404(get_user_model().objects.select_for_update(), pk=user_id)
         if person.is_superuser:
-            raise ValidationError('El control individual aplica a cuentas operativas, no al Superadmin.')
+            raise ValidationError('El control individual aplica a cuentas operativas, no al Titular de Planeación.')
         if person.report_access_version != values['version']:
             from forms_app.views import Conflict
             raise Conflict()
@@ -212,10 +274,56 @@ class ControlViewSet(viewsets.ViewSet):
             if ReportingWindow.objects.filter(kind=values['kind'], year=values['year'], quarter=values['quarter']).exists():
                 raise ValidationError('Ya existe ese periodo. Edítalo en el listado.')
             window = ReportingWindow.objects.create(**values)
-        if window.kind == ReportingWindow.Kind.PAT and window.enabled:
-            assign_pat_workers(window, request.user)
         log_event(request.user, 'window_saved', extra=window_data(window))
         return Response(window_data(window))
+
+    @extend_schema(request=BulkAssignmentInput, responses=OpenApiTypes.OBJECT)
+    @action(detail=False, methods=['post'], url_path='assign-bulk')
+    @transaction.atomic
+    def assign_bulk(self, request):
+        """Abre el periodo y crea solo las entregas elegidas, con su jefe vigente."""
+        require_admin(request.user)
+        values = parsed(BulkAssignmentInput, request.data)
+        window = get_object_or_404(ReportingWindow.objects.select_for_update(), pk=values['window'])
+        guard_version(window, values['version'])
+        # Las relaciones opcionales usan LEFT JOIN; PostgreSQL solo puede bloquear la cuenta.
+        owners = list(get_user_model().objects.select_for_update(of=('self',)).filter(pk__in=values['owners'])
+                      .select_related('department', 'immediate_supervisor'))
+        if len(owners) != len(values['owners']) or any(
+            not owner.is_active or owner.is_superuser or owner.role not in {'trabajador', 'director'}
+            for owner in owners
+        ):
+            raise ValidationError('Selecciona únicamente trabajadores o directores activos.')
+
+        existing = set(Obligation.objects.filter(window=window, owner_id__in=values['owners'])
+                       .values_list('owner_id', flat=True))
+        pending = [owner for owner in owners if owner.pk not in existing]
+        invalid, routes = [], {}
+        for owner in pending:
+            if not owner.department_id or not owner.immediate_supervisor_id:
+                invalid.append(owner.username)
+                continue
+            try:
+                routes[owner.pk] = reviewer_chain(owner)
+            except (ModelValidationError, ValidationError):
+                invalid.append(owner.username)
+        if invalid:
+            raise ValidationError('Configura un área de adscripción y jefe inmediato válido para: ' + ', '.join(invalid))
+
+        if not window.enabled:
+            window.enabled = True
+            window.version += 1
+            window.save(update_fields=['enabled', 'version'])
+            log_event(request.user, 'window_saved', extra=window_data(window))
+        for owner in pending:
+            item = Obligation.objects.create(window=window, owner=owner, department=owner.department,
+                                             supervisor=owner.immediate_supervisor)
+            create_review_steps(item, routes[owner.pk])
+            log_event(request.user, 'assigned', item, extra={
+                'supervisor': item.supervisor_id, 'reviewers': [person.pk for person in routes[owner.pk]],
+                'window': window.pk, 'owner': owner.pk})
+        return Response({'window': window_data(window), 'created': len(pending),
+                         'already_assigned': len(existing)})
 
     @extend_schema(request=AssignmentInput, responses=OpenApiTypes.OBJECT)
     @action(detail=False, methods=['post'])
@@ -227,16 +335,15 @@ class ControlViewSet(viewsets.ViewSet):
         owner = get_object_or_404(get_user_model().objects.select_related('immediate_supervisor', 'department'), pk=values['owner'], is_active=True)
         if not owner.immediate_supervisor_id:
             raise ValidationError('Configura el jefe inmediato predeterminado en Administración → Usuarios antes de asignar la entrega.')
-        try:
-            owner.validate_immediate_supervisor()
-        except ModelValidationError as error:
-            raise ValidationError(error.message_dict) from error
+        route = reviewer_chain(owner)
         # Copia el jefe vigente; cambios futuros de la cuenta no reasignan el historial.
         boss = owner.immediate_supervisor
         item, created = Obligation.objects.get_or_create(window=window, owner=owner, defaults={'department': owner.department, 'supervisor': boss})
         if not created:
             raise ValidationError('La persona ya tiene una obligación en ese periodo.')
-        log_event(request.user, 'assigned', item, extra={'supervisor': boss.pk, 'window': window.pk, 'owner': owner.pk})
+        create_review_steps(item, route)
+        log_event(request.user, 'assigned', item, extra={'supervisor': boss.pk,
+                  'reviewers': [person.pk for person in route], 'window': window.pk, 'owner': owner.pk})
         return Response(item_data(item, request.user), status=201)
 
     @extend_schema(request=SupervisorGroupInput, responses=OpenApiTypes.OBJECT)
@@ -250,7 +357,7 @@ class ControlViewSet(viewsets.ViewSet):
         director = get_object_or_404(users.select_for_update(), pk=values['director'],
                                      role='director', is_active=True)
         if not director.department_id:
-            raise ValidationError('El director debe tener un departamento asignado.')
+            raise ValidationError('El director debe tener un área de adscripción asignada.')
         workers = list(users.select_for_update().filter(role='trabajador', is_active=True,
                                                         department_id=director.department_id).order_by('pk'))
         current = {str(person.pk): person.immediate_supervisor_id for person in workers}
@@ -259,7 +366,7 @@ class ControlViewSet(viewsets.ViewSet):
             raise Conflict('Las asignaciones cambiaron. Actualiza la lista antes de guardar.')
         selected = set(values['workers'])
         if len(selected) != len(values['workers']) or not selected.issubset({p.pk for p in workers}):
-            raise ValidationError('Selecciona únicamente trabajadores activos del departamento del director, sin duplicados.')
+            raise ValidationError('Selecciona únicamente trabajadores activos del área del director, sin duplicados.')
         changes = []
         for person in workers:
             next_supervisor = director.pk if person.pk in selected else (
@@ -271,9 +378,15 @@ class ControlViewSet(viewsets.ViewSet):
                 person.immediate_supervisor_id = next_supervisor
                 person.validate_immediate_supervisor()
                 person.save(update_fields=['immediate_supervisor'])
+                try:
+                    record_assignment(person, person.department_id, changes[-1]['before'], request.user,
+                                      values['effective_from'], values['reason'])
+                except ModelValidationError as error:
+                    raise ValidationError(error.messages) from error
         if changes:
             log_event(request.user, 'supervisor_group_changed', extra={
                 'director': director.pk, 'department': str(director.department_id), 'changes': changes,
+                'effective_from': values['effective_from'], 'reason': values['reason'],
             })
         return Response({'director': director.pk, 'workers': sorted(selected), 'changed': len(changes)})
 
@@ -286,9 +399,9 @@ class ControlViewSet(viewsets.ViewSet):
         guard_version(item, values['version'])
         if item.owner_id != request.user.pk or item.state not in EDITABLE:
             raise PermissionDenied('Solo quien elabora puede guardar su entrega editable.')
-        if item.state != 'correction' and not (item.window.kind == 'report' and timezone.now() > deadline(item)):
-            guard_new_work(request.user)
-            guard_window(item)
+        if item.window.kind == 'report' and item.source_record_id:
+            raise ValidationError('Esta entrega se captura en el informe DP-RG.02 vinculado. Corrige ese informe y prepara de nuevo el envío.')
+        guard_delivery_capture(item, request.user)
         plan = get_object_or_404(AnnualPlan.objects.select_for_update(), pk=values['plan'], owner=request.user, year=item.window.year)
         guard_version(plan, values['plan_version'])
         if plan.department_id != item.department_id:
@@ -303,6 +416,48 @@ class ControlViewSet(viewsets.ViewSet):
         log_event(request.user, 'saved', item)
         return Response(item_data(item, request.user))
 
+    @extend_schema(request=PrepareRecordInput, responses=OpenApiTypes.OBJECT)
+    @action(detail=False, methods=['post'], url_path=r'prepare-record/(?P<record_id>[0-9a-f-]+)')
+    @transaction.atomic
+    def prepare_record(self, request, record_id=None):
+        """Copy a saved DP-RG.02 into its assigned delivery, preserving the source."""
+        values = parsed(PrepareRecordInput, request.data)
+        reference = get_object_or_404(Record.objects.filter(owner=request.user, form_id='informe-trimestral'), pk=record_id)
+        assigned = get_object_or_404(Obligation, owner=request.user, window__kind='report',
+                                     window__year=reference.year, window__quarter=reference.period)
+        item = locked_item(request.user, assigned.pk)
+        guard_version(item, values['obligation_version'])
+        if item.state not in EDITABLE:
+            raise PermissionDenied('La entrega está en revisión o aceptada; espera una devolución para corregirla.')
+        guard_delivery_capture(item, request.user)
+        record = Record.objects.select_for_update().select_related('form').get(pk=reference.pk)
+        if record.version != values['record_version']:
+            raise Conflict('El informe cambió. Recarga su versión antes de prepararlo.')
+        if record.schema_version != record.form.schema_version:
+            raise ValidationError('El contrato del informe cambió; actualiza el borrador antes de presentarlo.')
+        if record.department_id != item.department_id:
+            raise ValidationError('El informe pertenece a otra área de adscripción.')
+        if item.submitted_at and item.source_record_id != record.pk:
+            raise ValidationError('La entrega ya fue enviada desde otro registro. Conserva su origen para corregirla.')
+        if not record.data.get('pat_plan_id'):
+            raise ValidationError('Selecciona y guarda el PAT de origen en el informe.')
+        plan = get_object_or_404(AnnualPlan.objects.select_for_update(), pk=record.data['pat_plan_id'],
+                                 owner=request.user, department=item.department, year=item.window.year)
+        if item.submitted_at and item.plan_id != plan.pk:
+            raise ValidationError('Un informe enviado no puede cambiar de PAT de origen.')
+        entries = EntryInput(data=entries_from_record(record), many=True)
+        entries.is_valid(raise_exception=True)
+        item.entries = validate_report(item, plan, entries.validated_data)
+        item.plan = plan
+        item.source_record = record
+        item.version += 1
+        item.save()
+        log_event(request.user, 'saved', item, extra={
+            'version': item.version, 'record_id': str(record.pk), 'record_version': record.version,
+            'plan_id': str(plan.pk), 'entries': item.entries,
+        })
+        return Response(item_data(item, request.user))
+
     @extend_schema(request=TransitionInput, responses=OpenApiTypes.OBJECT)
     @action(detail=False, methods=['post'], url_path=r'transitions/(?P<item_id>\d+)')
     @transaction.atomic
@@ -310,7 +465,63 @@ class ControlViewSet(viewsets.ViewSet):
         values = parsed(TransitionInput, request.data)
         item = locked_item(request.user, item_id)
         guard_version(item, values['version'])
-        transition(item, request.user, values['action'], values['note'])
+        transition(item, request.user, values['action'], values['note'], values['issues'])
+        return Response(item_data(item, request.user))
+
+    @extend_schema(request=ExemptionInput, responses=OpenApiTypes.OBJECT)
+    @action(detail=False, methods=['post'], url_path=r'exemptions/(?P<item_id>\d+)')
+    @transaction.atomic
+    def exemption(self, request, item_id=None):
+        """Exime solo entregas nunca enviadas; revocar conserva la decisión en auditoría."""
+        require_admin(request.user)
+        values = parsed(ExemptionInput, request.data)
+        item = locked_item(request.user, item_id)
+        guard_version(item, values['version'])
+        if item.window.kind != 'report' or item.submitted_at:
+            raise ValidationError('Solo puede exentarse un informe asignado que nunca se envió.')
+        if values['revoke']:
+            if item.state != 'exempt':
+                raise ValidationError('La entrega no tiene una exención vigente.')
+            item.state = 'draft'
+            action = 'exemption_revoked'
+        else:
+            if item.state != 'draft':
+                raise ValidationError('Solo se exime una entrega pendiente sin enviar.')
+            item.state = 'exempt'
+            item.exemption_reason = values['reason']
+            item.exempted_by = request.user
+            item.exempted_at = timezone.now()
+            action = 'exempted'
+        item.version += 1
+        item.save()
+        log_event(request.user, action, item, values['reason'], {
+            'version': item.version, 'state': item.state, 'exemption_reason': item.exemption_reason,
+            'exempted_at': item.exempted_at, 'exempted_by': item.exempted_by_id,
+        })
+        return Response(item_data(item, request.user))
+
+    @extend_schema(request=HistoricalAccessInput, responses=OpenApiTypes.OBJECT)
+    @action(detail=False, methods=['post'], url_path=r'historical-access/(?P<item_id>\d+)')
+    @transaction.atomic
+    def historical_access(self, request, item_id=None):
+        """Reabre a una persona sin cambiar el calendario de los demás."""
+        require_admin(request.user)
+        values = parsed(HistoricalAccessInput, request.data)
+        item = locked_item(request.user, item_id)
+        guard_version(item, values['version'])
+        if item.window.kind != 'report' or item.window.year >= timezone.localdate().year or item.state not in EDITABLE:
+            raise ValidationError('Solo se reabre un informe pendiente de un ejercicio anterior.')
+        until = values['until']
+        if until and until <= timezone.now():
+            raise ValidationError('La fecha límite de reapertura debe ser futura.')
+        item.historical_access_until = until
+        item.historical_access_reason = values['reason']
+        item.historical_access_by = request.user
+        item.version += 1
+        item.save()
+        log_event(request.user, 'historical_access_changed', item, values['reason'], {
+            'version': item.version, 'until': until, 'owner': item.owner_id,
+        })
         return Response(item_data(item, request.user))
 
     @extend_schema(request=ExtensionInput, responses=OpenApiTypes.OBJECT)

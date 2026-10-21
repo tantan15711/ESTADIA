@@ -7,7 +7,7 @@ export function summarizeReports(obligations, people, { year = '', quarter = '',
   const query = search.trim().toLocaleLowerCase('es-MX');
   const rows = obligations.filter((o) => o.kind === 'report' && (!year || o.year === Number(year)) && (!quarter || o.quarter === Number(quarter)));
   const persons = new Map();
-  const make = (id, name, department, username = '') => ({ id, name, username, department: department || 'Sin área', assigned: 0, submitted: 0, accepted: 0, late: 0, overdue: 0, corrections: 0, on_time: 0, latest_submission: null });
+  const make = (id, name, department, username = '') => ({ id, name, username, department: department || 'Sin área', assigned: 0, exempt: 0, submitted: 0, accepted: 0, late: 0, overdue: 0, corrections: 0, on_time: 0, latest_submission: null });
   // Incluye trabajadores sin entregas: no desaparecer del panel por no enviar.
   for (const p of people) if (p.role === 'trabajador') persons.set(p.id, make(p.id, [p.first_name, p.last_name].filter(Boolean).join(' ') || p.username, p.department_name, p.username));
   const seen = new Set();
@@ -17,6 +17,11 @@ export function summarizeReports(obligations, people, { year = '', quarter = '',
     const p = persons.get(o.owner) || make(o.owner, o.owner_name, o.department);
     // Mantiene el area que quedo registrada con la obligacion del periodo.
     p.department = o.department || p.department;
+    if (o.state === 'exempt') {
+      p.exempt += 1;
+      persons.set(p.id, p);
+      continue;
+    }
     p.assigned += 1;
     if (o.submitted_at) {
       p.submitted += 1;

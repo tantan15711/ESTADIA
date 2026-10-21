@@ -1,0 +1,52 @@
+import { useState } from 'react';
+import { Check } from 'lucide-react';
+import { controlApi, dateLabel } from './api';
+
+/** Manual annual judgment: quantities inform Planeación but never make the decision. */
+export default function ActionAssessmentPanel({ metrics, admin, busy, run }) {
+  const [selected, setSelected] = useState(null);
+  const [fulfilled, setFulfilled] = useState('');
+  const [reason, setReason] = useState('');
+  const current = metrics.find((metric) => metric.action === selected);
+  const confirmed = metrics.filter((metric) => metric.assessment && !metric.assessment.stale && metric.assessment.fulfilled).length;
+  const pending = metrics.filter((metric) => !metric.assessment || metric.assessment.stale).length;
+  const open = (metric) => {
+    setSelected(metric.action);
+    setFulfilled(metric.assessment && !metric.assessment.stale ? String(metric.assessment.fulfilled) : '');
+    setReason(metric.assessment && !metric.assessment.stale ? metric.assessment.reason : '');
+  };
+  const save = (event) => {
+    event.preventDefault();
+    if (!current || fulfilled === '' || !reason.trim()) return;
+    run(() => controlApi.assessAction(current.action, {
+      version: current.assessment?.version || 0, fulfilled: fulfilled === 'true', reason: reason.trim(),
+    }));
+  };
+  return <section className="control-section" aria-labelledby="annual-actions-title">
+    <h2 id="annual-actions-title">Cumplimiento anual por acción</h2>
+    {metrics.length ? <p><strong>{confirmed} de {metrics.length}</strong> acciones dictaminadas como cumplidas por Planeación. {pending} pendientes de dictamen o de revisión.</p>
+      : <p className="empty">Aún no hay acciones de PAT aceptados en este filtro.</p>}
+    {!!metrics.length && <div className="table-scroll"><table className="records-table annual-assessment-table"><thead><tr>
+      <th>Persona / Área</th><th>Actividad</th><th>Unidad</th><th>Programado anual</th><th>Realizado aceptado</th><th>Avance numérico</th><th>Dictamen de Planeación</th>{admin && <th></th>}
+    </tr></thead><tbody>{metrics.map((metric) => {
+      const assessment = metric.assessment;
+      const status = !assessment ? 'Pendiente' : assessment.stale ? 'Revisar nuevo avance' : assessment.fulfilled ? 'Cumplida' : 'No cumplida';
+      return <tr key={metric.action}><td>{metric.owner}<small>{metric.department} / {metric.year}</small></td>
+        <td>{metric.description}</td><td>{metric.unit}</td><td>{metric.planned ?? 'Sin meta'}</td><td>{metric.realized}</td>
+        <td>{metric.percentage === null ? 'No calculable' : `${metric.percentage}%`}</td>
+        <td>{status}{assessment && <small>{assessment.reason} · {assessment.actor} · {dateLabel(assessment.updated_at)}</small>}</td>
+        {admin && <td><button type="button" disabled={busy} onClick={() => open(metric)}>{assessment ? 'Revisar' : 'Dictaminar'}</button></td>}
+      </tr>;
+    })}</tbody></table></div>}
+    {admin && current && <form className="annual-assessment-form" onSubmit={save}>
+      <h3>Dictamen: {current.description}</h3>
+      <p>{current.owner} · Realizado aceptado: {current.realized} {current.unit}</p>
+      <label>¿Se cumplió la acción?<select value={fulfilled} onChange={(event) => setFulfilled(event.target.value)} required>
+        <option value="">Seleccionar</option><option value="true">Sí, cumplida</option><option value="false">No cumplida</option>
+      </select></label>
+      <label>Fundamento<textarea value={reason} maxLength={3000} onChange={(event) => setReason(event.target.value)} required /></label>
+      <div className="control-actions"><button type="submit" disabled={busy || fulfilled === '' || !reason.trim()}><Check size={17} />Guardar dictamen</button>
+        <button type="button" onClick={() => setSelected(null)}>Cancelar</button></div>
+    </form>}
+  </section>;
+}

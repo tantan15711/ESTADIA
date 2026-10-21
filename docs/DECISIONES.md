@@ -3,7 +3,7 @@
 ## Alcance vigente del 24 de septiembre de 2026
 
 Consultar [ALCANCE_INSTITUCIONAL.md](ALCANCE_INSTITUCIONAL.md). Solo PAT e Informe
-Trimestral son formularios vigentes. El Superadmin controlara fechas y prorrogas;
+Trimestral son formularios vigentes. El Titular de Planeación controlará fechas y prórrogas;
 el bloqueo por pendientes permitira consultar, entregar el pendiente, corregir y
 solicitar prorroga. El flujo de aprobaciones ahora forma parte del objetivo.
 Estas reglas estan documentadas, pero su implementacion completa sigue pendiente.
@@ -16,7 +16,8 @@ El usuario entrego DP-RG.01, DP-RG.02 y guia 2026. Se implementa primero PAT y s
 prepara su relacion con informes trimestrales. No se incluye firma electronica.
 Autorizaciones se posponen: el flujo futuro confirmado es quien elabora -> jefe
 inmediato -> Planeacion, que puede marcar errores/devolver para correccion.
-Se conservan Superadmin, Director, Auxiliar y Trabajador, sin inventar otros roles.
+En esa etapa se contemplaban Titular de Planeación, Director, Auxiliar y Trabajador.
+El perfil Jefe superior se incorporó después; véase `CONTROL_PLANEACION.md`.
 Formula global de cumplimiento y plazos quedan pendientes de confirmacion.
 
 La captura, alcance y decisiones tecnicas actuales estan en [PAT.md](PAT.md).

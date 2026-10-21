@@ -26,7 +26,7 @@ class SpanishInterfaceTests(TestCase):
 
     def test_admin_index_has_spanish_app_and_model_names(self):
         response = self.client.get('/admin/')
-        for text in ('Administración SGOE', 'Usuarios y departamentos', 'Departamentos',
+        for text in ('Administración SGOE', 'Usuarios y áreas de adscripción', 'Áreas de adscripción',
                      'Formatos y registros', 'Eventos de auditoría', 'Seguimiento de Planeación',
                      'Prórrogas', 'Dictámenes para gobierno', 'Entregas asignadas',
                      'Periodos de entrega', 'Planeación anual', 'Referencias de alineación'):
@@ -36,13 +36,13 @@ class SpanishInterfaceTests(TestCase):
 
     def test_user_form_and_permission_widgets_are_spanish(self):
         response = self.client.get('/admin/accounts/user/add/')
-        for text in ('Perfil', 'Departamento', 'Monitoreo de Planeación', 'contraseña'):
+        for text in ('Perfil', 'Departamento', 'Área de adscripción', 'Monitoreo de Planeación', 'contraseña'):
             self.assertContains(response, text)
         self.assertContains(response, 'La contraseña debe contener al menos 6 caracteres.')
         self.assertNotContains(response, 'Su contraseña es muy corta.')
         self.assertNotContains(response, 'Single Sign-On')
         response = self.client.get(f'/admin/accounts/user/{self.user.pk}/change/')
-        self.assertContains(response, 'Puede agregar departamento')
+        self.assertContains(response, 'Puede agregar área de adscripción')
         self.assertNotContains(response, 'Can add department')
         group = self.client.get('/admin/auth/group/add/')
         self.assertContains(group, 'Puede consultar periodo de entrega')
@@ -62,7 +62,7 @@ class SpanishInterfaceTests(TestCase):
 
     def test_permission_and_state_codes_do_not_change(self):
         permission = Permission.objects.get(codename='add_department', content_type__app_label='accounts')
-        self.assertIn('Puede agregar departamento', permission_label(permission))
+        self.assertIn('Puede agregar área de adscripción', permission_label(permission))
         permission.refresh_from_db()
         self.assertEqual(permission.codename, 'add_department')
         self.assertEqual(Obligation(state='correction').get_state_display(), 'Corrección requerida')

@@ -37,6 +37,7 @@ class Record(models.Model):
     form = models.ForeignKey(FormDefinition, verbose_name='Formato', on_delete=models.PROTECT)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, verbose_name='Responsable', on_delete=models.PROTECT)
     department = models.ForeignKey('accounts.Department', verbose_name='Departamento', on_delete=models.PROTECT)
+    department_text = models.CharField('Departamento impreso', max_length=150, blank=True)
     title = models.CharField('Título', max_length=180)
     year = models.PositiveSmallIntegerField('Año', validators=[MinValueValidator(2000), MaxValueValidator(2100)])
     period = models.PositiveSmallIntegerField('Periodo', validators=[MinValueValidator(1), MaxValueValidator(4)])

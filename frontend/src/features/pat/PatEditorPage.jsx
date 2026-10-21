@@ -28,17 +28,18 @@ export default function PatEditorPage() {
   const [exporting, setExporting] = useState(false);
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
+  const [evaluationDirty, setEvaluationDirty] = useState(false);
   const [saved, setSaved] = useState(false);
   const [sending, setSending] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [conflict, setConflict] = useState(false);
   const saveLock = useRef(false);
-  const blocker = useBlocker(() => dirty && !saveLock.current);
+  const blocker = useBlocker(() => (dirty || evaluationDirty) && !saveLock.current);
 
   useEffect(() => {
-    setHasUnsavedChanges(dirty);
+    setHasUnsavedChanges(dirty || evaluationDirty);
     return () => setHasUnsavedChanges(false);
-  }, [dirty, setHasUnsavedChanges]);
+  }, [dirty, evaluationDirty, setHasUnsavedChanges]);
   useEffect(() => {
     if (blocker.state === 'blocked') {
       if (window.confirm('Hay cambios sin guardar en el PAT. ¿Salir?')) blocker.proceed();
@@ -46,16 +47,16 @@ export default function PatEditorPage() {
     }
   }, [blocker]);
   useEffect(() => {
-    const warn = (event) => { if (dirty) { event.preventDefault(); event.returnValue = ''; } };
+    const warn = (event) => { if (dirty || evaluationDirty) { event.preventDefault(); event.returnValue = ''; } };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty]);
+  }, [dirty, evaluationDirty]);
   useEffect(() => {
     let active = true;
     setLoading(true); setLoadError(''); setError(''); setConflict(false); setSaved(false); setSubmitted(false);
     Promise.all([patApi.alignments(), id ? patApi.get(id) : null]).then(([catalog, plan]) => {
       if (!active) return;
-      setReferences(catalog); setRecord(plan); setDraft(plan ? fromServer(plan) : newPlan(user)); setDirty(false);
+      setReferences(catalog); setRecord(plan); setDraft(plan ? fromServer(plan) : newPlan(user)); setDirty(false); setEvaluationDirty(false);
     }).catch((e) => { if (active) setLoadError(e.message); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [id, retry, user]);
@@ -63,15 +64,15 @@ export default function PatEditorPage() {
   function change(field, value) {
     setDraft((current) => ({ ...current, [field]: value })); setDirty(true); setSaved(false);
   }
+  function changeEvaluation(field, value) {
+    setDraft((current) => ({ ...current, [field]: value })); setEvaluationDirty(true); setSaved(false);
+  }
   function changeAction(key, next) {
     change('actions', draft.actions.map((a) => a.key === key ? next : a));
   }
   async function save(event) {
     event.preventDefault();
     if (saveLock.current || conflict) return;
-    if (draft.evaluation_achievements.some((text) => wordCount(text) > 100)) {
-      setError('Cada logro debe tener un máximo de 100 palabras.'); return;
-    }
     saveLock.current = true; setBusy(true); setError(''); setSaved(false);
     try {
       const payload = toPayload(draft);
@@ -81,9 +82,24 @@ export default function PatEditorPage() {
     } catch (e) { setError(e.message); setConflict(e.status === 409); }
     finally { saveLock.current = false; setBusy(false); }
   }
+  async function saveEvaluation() {
+    if (!record?.can_evaluate || !evaluationDirty || busy || saveLock.current || conflict) return;
+    if (draft.evaluation_achievements.some((text) => wordCount(text) > 100)) {
+      setError('Cada logro debe tener un máximo de 100 palabras.'); return;
+    }
+    saveLock.current = true; setBusy(true); setError(''); setSaved(false);
+    try {
+      const updated = await patApi.evaluate(record.id, {
+        version: record.version, evaluation_achievements: draft.evaluation_achievements,
+        evaluation_causes: draft.evaluation_causes, next_year_decisions: draft.next_year_decisions,
+      });
+      setRecord(updated); setDraft(fromServer(updated)); setEvaluationDirty(false); setSaved(true);
+    } catch (e) { setError(e.message); setConflict(e.status === 409); }
+    finally { saveLock.current = false; setBusy(false); }
+  }
   async function download() {
     // Exportar solo la version guardada. No descartar cambios ni guardar por sorpresa.
-    if (!record || dirty || busy || exporting) return;
+    if (!record || dirty || evaluationDirty || busy || exporting) return;
     setExporting(true); setError('');
     try { await patApi.download(record.id, record.version, record.year); }
     catch (e) { setError(e.message); setConflict(e.status === 409); }
@@ -107,7 +123,9 @@ export default function PatEditorPage() {
   const disabled = readonly || busy;
   const active = draft.actions.filter((a) => a.is_active);
   const archived = draft.actions.filter((a) => !a.is_active);
-  const evaluationYear = Number(draft.year) >= 2000 && Number(draft.year) <= 2100 ? Number(draft.year) - 1 : '';
+  const reviewIssues = Object.fromEntries((record?.review_feedback?.issues || []).map((issue) => [issue.target_id, issue.comment]));
+  const evaluationYear = Number(draft.year) >= 2000 && Number(draft.year) <= 2100 ? Number(draft.year) : '';
+  const printedDepartment = draft.department_text || record?.department_name || user.department_text || user.department_name || 'Sin departamento definido';
   return <>
     <Link className="back-link" to="/pat"><ArrowLeft size={17} />PAT</Link>
     <div className="page-heading"><div><p className="eyebrow">DP-RG.01</p><h1>Programa Anual de Trabajo</h1></div><span className="status">{record?.workflow_state || 'Borrador'}</span></div>
@@ -115,8 +133,9 @@ export default function PatEditorPage() {
     <form onSubmit={save} className="pat-editor">
       <div className="sheet-scroll" role="region" aria-label="Hoja de planeación del PAT" tabIndex="0"><section className="pat-sheet">
         <SheetHeader /><h2 className="sheet-title">PROGRAMA ANUAL DE TRABAJO POR ÁREA: PIDE Y CATEGORÍAS CACEI / SEAES.</h2>
-        <GeneralFields draft={draft} department={record?.department_name || user.department_name || 'Sin departamento asignado'} onChange={change} disabled={disabled} />
-        <ActionTable actions={active} references={references} disabled={disabled} onChange={changeAction} onArchive={(action) => changeAction(action.key, { ...action, is_active: false })} />
+        <GeneralFields draft={draft} department={printedDepartment} onChange={change} disabled={disabled} />
+        {record?.review_feedback && <p className="error">Devolución de {record.review_feedback.actor}: {record.review_feedback.note || 'Revisa las acciones señaladas.'}</p>}
+        <ActionTable actions={active} references={references} disabled={disabled} reviewIssues={reviewIssues} onChange={changeAction} onArchive={(action) => changeAction(action.key, { ...action, is_active: false })} />
         <p className="sheet-notes">N/E: No especificado en el PIDE / CACEI / SEAES<br />N/A: No aplica.</p>
         <NameFields draft={draft} onChange={change} disabled={disabled} />
       </section></div>
@@ -124,15 +143,22 @@ export default function PatEditorPage() {
         {!!archived.length && <details className="pat-archived"><summary>Acciones archivadas ({archived.length})</summary>{archived.map((action) =>
           <div key={action.key}><span>{action.number ? `Acción ${action.number}` : 'Acción nueva'}: {action.description || 'Sin descripción'}</span>{!readonly && <button type="button" className="icon-button" title="Restaurar acción" aria-label="Restaurar acción" disabled={busy} onClick={() => changeAction(action.key, { ...action, is_active: true })}><RotateCcw size={17} /></button>}</div>)}</details>}
       <div className="sheet-scroll" role="region" aria-label={`Hoja de evaluación ${evaluationYear}`} tabIndex="0"><section className="pat-sheet">
-        <SheetHeader /><GeneralFields draft={draft} department={record?.department_name || user.department_name || 'Sin departamento asignado'} repeated />
-        <PatEvaluation draft={draft} onChange={change} disabled={disabled} />
+        <SheetHeader /><GeneralFields draft={draft} department={printedDepartment} repeated />
+        <PatEvaluation draft={draft} onChange={changeEvaluation} disabled={busy || !record?.can_evaluate} progress={record?.evaluation_progress} />
       </section></div>
+      {record?.legacy_prior_year_evaluation?.evaluation_year && <details className="pat-archived"><summary>Evaluación anterior archivada ({record.legacy_prior_year_evaluation.evaluation_year})</summary>
+        <h3>Logros</h3>{record.legacy_prior_year_evaluation.achievements?.map((text, index) => <p key={index}>{text}</p>)}
+        <h3>Causas de metas no logradas</h3><p>{record.legacy_prior_year_evaluation.causes}</p>
+        <h3>Decisiones para el siguiente año</h3><p>{record.legacy_prior_year_evaluation.next_year_decisions}</p>
+      </details>}
+      {record && !record.can_evaluate && <p className="muted">{record.evaluation_block_reason}</p>}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="editor-footer pat-save"><span role="status" className={saved || submitted ? 'saved' : 'muted'}>{submitted ? <><Check size={16} />PAT enviado al jefe inmediato.</> : saved ? <><Check size={16} />Guardado</> : dirty ? 'Cambios sin guardar' : record ? `Versión ${record.version}` : 'Nuevo borrador'}</span>
         {conflict && <button type="button" onClick={() => { if (window.confirm('Se descartarán los cambios de esta pantalla. ¿Recargar el PAT del servidor?')) setRetry(retry + 1); }}><RefreshCw size={17} />Recargar versión</button>}
         {!readonly && <button className="primary" disabled={busy || conflict || (!dirty && !!record)}><Save size={17} />{busy && !sending ? 'Guardando...' : 'Guardar PAT'}</button>}
+        {record?.can_evaluate && <button type="button" className="primary" disabled={busy || conflict || !evaluationDirty} onClick={saveEvaluation}><Save size={17} />Guardar evaluación</button>}
         {!readonly && (!record || record.owner === user.id) && <button type="button" onClick={send} disabled={!record || dirty || busy || exporting || conflict} title={!record || dirty ? 'Guarda los cambios del PAT antes de enviarlo' : 'Enviar la versión guardada al jefe inmediato asignado'}><Send size={17} />{sending ? 'Enviando...' : 'Enviar al jefe inmediato'}</button>}
-        <button type="button" onClick={download} disabled={!record || dirty || busy || exporting || conflict} title={!record || dirty ? 'Guarda el PAT antes de descargar' : 'Descargar versión guardada'}><Download size={17} />{exporting ? 'Generando PDF...' : 'Descargar PDF'}</button>
+        <button type="button" onClick={download} disabled={!record || dirty || evaluationDirty || busy || exporting || conflict} title={!record || dirty || evaluationDirty ? 'Guarda los cambios antes de descargar' : 'Descargar versión guardada'}><Download size={17} />{exporting ? 'Generando PDF...' : 'Descargar PDF'}</button>
       </div>
     </form>
   </>;

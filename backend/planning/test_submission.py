@@ -14,9 +14,13 @@ class SubmitPlanTests(TestCase):
     def setUp(self):
         self.client = APIClient()
         self.area = Department.objects.create(name='Departamento de prueba')
-        self.worker = User.objects.create_user('Trabajador prueba', department=self.area)
-        self.boss = User.objects.create_user('Director prueba', role='director', department=self.area)
-        self.admin = User.objects.create_superuser('Titular prueba', department=self.area)
+        self.worker = User.objects.create_user('Trabajador prueba', first_name='Ana', last_name='Pérez',
+                                               affiliation='Servicios Escolares', department_text='Servicios Escolares',
+                                               position='Coordinadora de Servicios Escolares', department=self.area)
+        self.boss = User.objects.create_user('Director prueba', first_name='Liz', last_name='Alvarado',
+                                             affiliation='Secretaría Académica', position='Secretaria Académica', role='director', department=self.area)
+        self.admin = User.objects.create_superuser('Titular prueba', first_name='Alfredo',
+                                                   last_name='Castillo', department=self.area)
         self.other = User.objects.create_user('Otra persona', department=self.area)
         self.now = timezone.now()
         self.year = timezone.localdate().year
@@ -52,12 +56,43 @@ class SubmitPlanTests(TestCase):
         self.assertEqual(self.item.supervisor_id, self.boss.pk)
         self.assertIsNotNone(self.item.submitted_at)
         event = WorkflowEvent.objects.get(obligation=self.item, action='submit')
+        self.plan.refresh_from_db()
         self.assertEqual(event.actor_id, self.worker.pk)
         self.assertEqual(event.snapshot['plan_version'], self.plan.version)
         self.assertEqual(event.snapshot['submitted_by'], self.worker.pk)
         self.assertEqual(len(event.snapshot['plan']['actions']), 1)
+        self.plan.refresh_from_db()
+        self.assertEqual(self.plan.responsible_name, 'Ana Pérez')
+        self.assertEqual(self.plan.affiliation, self.area.name)
+        self.assertEqual(self.plan.department_text, 'Servicios Escolares')
+        self.assertEqual(self.plan.responsible_position, 'Coordinadora de Servicios Escolares')
+        self.assertEqual(self.plan.supervisor_name, 'Liz Alvarado')
+        self.assertEqual(self.plan.supervisor_position, 'Secretaria Académica')
         self.assertEqual(self.submit().status_code, 403)
         self.assertEqual(WorkflowEvent.objects.filter(action='submit').count(), 1)
+
+    def test_missing_profile_field_blocks_submission(self):
+        self.worker.department = None
+        self.worker.save(update_fields=['department'])
+        result = self.submit()
+        self.assertEqual(result.status_code, 400)
+        self.assertIn('Titular de Planeación', str(result.data))
+        self.assertFalse(WorkflowEvent.objects.filter(action='submit').exists())
+
+    def test_missing_institutional_position_blocks_submission(self):
+        self.worker.position = ''
+        self.worker.save(update_fields=['position'])
+        result = self.submit()
+        self.assertEqual(result.status_code, 400)
+        self.assertIn('cargo del responsable', str(result.data))
+        self.worker.position = 'Coordinadora de Servicios Escolares'
+        self.worker.save(update_fields=['position'])
+        self.boss.position = ''
+        self.boss.save(update_fields=['position'])
+        result = self.submit()
+        self.assertEqual(result.status_code, 400)
+        self.assertIn('cargo del jefe inmediato', str(result.data))
+        self.assertFalse(WorkflowEvent.objects.filter(action='submit').exists())
 
     def test_already_linked_pat_uses_same_flow(self):
         self.item.plan = self.plan
@@ -90,7 +125,7 @@ class SubmitPlanTests(TestCase):
         self.assertEqual(self.item.state, 'draft')
 
     def test_only_owner_can_send_even_if_admin_can_edit(self):
-        for user, status in ((self.other, 404), (self.boss, 403), (self.admin, 403)):
+        for user, status in ((self.other, 404), (self.boss, 404), (self.admin, 403)):
             with self.subTest(user=user.username):
                 self.assertEqual(self.submit(user).status_code, status)
         self.client.force_authenticate(None)
@@ -148,6 +183,7 @@ class SubmitPlanTests(TestCase):
 
     def test_returned_pat_can_be_corrected_and_resubmitted_after_deadline(self):
         self.assertEqual(self.submit().status_code, 200)
+        self.plan.refresh_from_db()
         self.assertEqual(self.review(self.boss, 'return', 'Corregir la actividad').status_code, 200)
         self.window.closes_at = self.now-timedelta(days=1)
         self.window.save()

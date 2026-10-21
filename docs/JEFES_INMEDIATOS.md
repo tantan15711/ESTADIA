@@ -1,28 +1,45 @@
-# Asignación permanente de jefes inmediatos
+# Organigrama y revisión escalonada
 
 ## Configuración por el Dr. Castillo
 
-1. Iniciar sesión con su cuenta de superadministrador.
+1. Iniciar sesión con su cuenta del Titular de Planeación.
 2. Abrir **Administración → Usuarios** (`/admin/accounts/user/`). También se puede llegar desde **Administrar cuentas** en el panel de control.
-3. Abrir la cuenta del trabajador y, en **SGOE**, seleccionar su **Departamento** y su **Jefe inmediato predeterminado**.
-4. Guardar. Repetir una sola vez para cada trabajador. El mismo campo está disponible al crear una cuenta.
+3. En **Áreas de adscripción**, crear cada área y su **Área superior** cuando corresponda. No se permiten ciclos.
+4. En **Usuarios**, elegir el **Área de adscripción** del catálogo y escribir el **Departamento** tal como debe aparecer en los formularios. Completar nombre, apellido y jefe inmediato.
+5. Usar **Director** para quien valida y entrega sus propios formatos; **Jefe superior** para quien solo valida.
+6. Indicar **Vigente desde** y **Motivo del cambio**, y guardar.
 
-El jefe debe ser un director activo del mismo departamento o un superadministrador activo. Una cuenta no puede ser su propio jefe. Para cambiar de director, solo el superadministrador edita este campo nuevamente; trabajadores, directores y auxiliares no pueden modificar cuentas, aunque tengan acceso de personal al administrador de Django.
+También se puede asignar un grupo completo desde **Control de Planeación → Usuarios**. Allí se indica una fecha de vigencia no futura y un motivo para el movimiento; el cambio queda asociado al Titular de Planeación que lo realizó. El campo **Inicio de funciones** de la cuenta es informativo y no sustituye la fecha de la relación con el jefe.
+
+El área seleccionada determina permisos, grupos y cadena de jefaturas; el departamento escrito es solo el dato institucional impreso en PAT e informes. Puede tener el mismo nombre que el área. El jefe debe ser un director o jefe superior activo del área propia o de un área superior, o el Titular de Planeación. No se permiten ciclos de jefatura. Solo el Titular de Planeación cambia estas relaciones.
+
+Ejemplo: **Secretaría Académica** → **Servicios Escolares** → **Biblioteca** son áreas de mayor a menor nivel. Liz Alvarado es Jefe superior en Secretaría Académica; Wendy Marroquín es Directora en Servicios Escolares, con Liz como jefa; una persona de Biblioteca es Trabajadora con Wendy como jefa. La entrega de Biblioteca recorre Wendy → Liz → Planeación. La entrega propia de Wendy recorre Liz → Planeación. El jefe superior no crea PAT ni informes propios.
+
+Al iniciar sesión, el jefe superior entra directamente a **Mis entregas y revisiones**. Puede consultar los documentos asignados, pero no ve botones de nueva captura y las rutas de creación lo devuelven a la bandeja. Django rechaza igualmente las altas de PAT e informes hechas directamente contra la API.
 
 ## Entregas y conservación del historial
 
-Al habilitar un periodo PAT, el servidor crea automáticamente una entrega para cada trabajador activo y toma el jefe guardado en su cuenta. **Asignar informe trimestral** conserva la selección individual de periodo y responsable; el jefe aparece como dato de consulta. No se elige de nuevo por cada PAT.
+Guardar un periodo PAT o Informe Trimestral no crea entregas automáticamente. En **Habilitar entregas**, el Titular de Planeación selecciona el periodo y marca uno, varios o todos los trabajadores y directores elegibles. El servidor copia el jefe inmediato predeterminado de cada cuenta en cada entrega nueva; no se elige de nuevo por formulario.
 
-Cambiar el jefe predeterminado no reasigna entregas que ya existen, incluso si están en borrador: conservan su revisor original y su historial. Las cuentas existentes empiezan sin jefe predeterminado; no se infiere a partir de entregas antiguas. El Dr. Castillo debe configurarlo antes de habilitar el PAT. Si falta departamento o jefe válido en algún trabajador activo, la apertura del PAT se rechaza indicando los nombres; el periodo puede guardarse deshabilitado mientras se corrigen las cuentas. Guardar de nuevo un PAT habilitado incorpora trabajadores añadidos después, sin duplicar entregas.
+Al habilitar una entrega nueva se copia toda la cadena de revisores. Cambiar el organigrama después no reasigna entregas existentes. Las entregas anteriores a esta función conservan su único jefe registrado. Si falta departamento o jefe válido, se rechaza el grupo completo. Repetir la operación incorpora personas nuevas sin duplicar las anteriores. Cada aprobación pasa al siguiente jefe; el último visto bueno llega a Planeación. Una devolución permite corregir y el reenvío reinicia la ruta desde el primer jefe.
+
+## Datos fijos del PAT
+
+El servidor determina nombre completo del responsable, área de adscripción, departamento impreso, cargo del responsable, nombre y cargo del jefe inmediato y nombre del titular de Planeación. En la plantilla, **cargo** se toma de **Cargo institucional** de cada perfil. El jefe del PAT es el registrado al habilitar esa entrega. La pantalla muestra **Campo no definido** si falta un dato. Se puede guardar un borrador, pero no enviarlo hasta que el Titular de Planeación configure los nombres, cargos y áreas faltantes. El servidor ignora cualquier intento de sustituir estos datos desde la API. El departamento de documentos existentes queda guardado como instantánea; cambiar el perfil no reescribe un PAT aceptado.
+
+Cada movimiento nuevo cierra la vigencia anterior y abre otra en el **Historial de adscripción y jefaturas**, visible al Titular de Planeación. La migración inicial conserva la relación que ya estaba registrada, pero muestra **Inicio no documentado**: no inventa una fecha histórica.
 
 ## Implementación
 
 - `backend/accounts/models.py`: relación `User.immediate_supervisor`, protección contra eliminación del jefe referenciado y validación común.
 - `backend/accounts/admin.py`: campo en alta y edición, lista de jefes activos y permisos exclusivos de `is_superuser`. Django registra los cambios de cuenta en **Historial** con el administrador responsable.
+- `backend/accounts/assignment.py`: cierre y apertura transaccional de vigencias con actor y motivo.
 - `backend/accounts/serializers.py`: identificador y nombre del jefe, de solo lectura para React.
-- `backend/oversight/views.py`: al habilitar PAT valida trabajadores y crea sus entregas; al asignar informes copia el jefe en `Obligation.supervisor`. No modifica entregas anteriores.
-- `frontend/src/features/seguimiento/CalendarPanel.jsx`: configura el PAT sin responsable y muestra el jefe al asignar informes.
+- `backend/oversight/views.py`: valida el grupo y crea las etapas inmutables de cada obligación.
+- `backend/oversight/services.py`: comprueba el revisor de turno y avanza o reinicia la cadena.
+- `backend/planning/services.py`: obtiene la identidad fija desde los perfiles y la jefatura de la entrega.
+- `frontend/src/features/seguimiento/CalendarPanel.jsx`: separa la configuración del calendario de la selección múltiple de destinatarios.
 
-`POST /api/v1/control/windows/` habilita el PAT y crea sus entregas. `POST /api/v1/control/assign/` recibe únicamente `window` y `owner` para asignaciones individuales. Enviar `supervisor` se rechaza: para cambiar de jefe se edita la cuenta en Administración. El texto del perfil `superadmin` por sí solo no concede autoridad; se requiere el privilegio real de superusuario.
+`POST /api/v1/control/windows/` solo configura fechas y captura. `POST /api/v1/control/assign-bulk/` recibe `window`, `version` y `owners` (identificadores únicos); es atómico, habilita la captura si estaba desactivada y devuelve cuántas entregas creó. `POST /api/v1/control/assign/` permanece disponible para clientes anteriores. Enviar `supervisor` se rechaza: para cambiar de jefe se edita la cuenta en Administración. El valor técnico del perfil `superadmin` por sí solo no concede autoridad; se requiere el privilegio real de superusuario.
 
 Las pruebas en `backend/accounts/test_supervisors.py` comprueban permisos, persistencia entre periodos, validaciones, auditoría y conservación de revisores anteriores.

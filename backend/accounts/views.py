@@ -58,7 +58,7 @@ class LoginView(APIView):
         if user is None:
             return Response({'detail': 'Usuario o contraseña incorrectos.'}, status=400)
         login(request, user)
-        return Response({'user': UserSerializer(user).data, 'csrf_token': get_token(request)})
+        return Response({'user': UserSerializer(user, context={'include_institution': True}).data, 'csrf_token': get_token(request)})
 
 
 @method_decorator(never_cache, name='dispatch')
@@ -77,4 +77,4 @@ class MeView(APIView):
 
     @extend_schema(responses=UserSerializer)
     def get(self, request):
-        return Response(UserSerializer(request.user).data)
+        return Response(UserSerializer(request.user, context={'include_institution': True}).data)

@@ -8,9 +8,13 @@ from unittest.mock import patch
 from django.core.exceptions import ValidationError
 from django.core.management import call_command
 from django.test import TestCase
+from django.utils import timezone
+from datetime import timedelta
 from rest_framework.test import APIClient
 from accounts.models import Department, User
+from forms_app.models import FormDefinition, Record
 from .models import AlignmentReference, AnnualPlan, PlannedAction, ActionMonth, PlanEvent
+from oversight.models import Obligation, ReportingWindow
 
 
 class PatTests(TestCase):
@@ -18,12 +22,16 @@ class PatTests(TestCase):
     def setUpTestData(cls):
         cls.department = Department.objects.create(name='Planeación PAT')
         cls.other_area = Department.objects.create(name='Otra área PAT')
-        cls.owner = User.objects.create_user('pat-owner', department=cls.department)
+        cls.owner = User.objects.create_user('pat-owner', first_name='Ana', last_name='Pérez',
+                                             affiliation='Planeación PAT', position='Analista institucional', department=cls.department)
         cls.colleague = User.objects.create_user('pat-colleague', department=cls.department)
-        cls.director = User.objects.create_user('pat-director', department=cls.department, role='director')
+        cls.director = User.objects.create_user('pat-director', first_name='Jefa', last_name='Prueba',
+                                                affiliation='Dirección', position='Directora de área', department=cls.department, role='director')
         cls.auxiliary = User.objects.create_user('pat-auxiliary', department=cls.department, role='auxiliar')
         cls.outsider = User.objects.create_user('pat-outsider', department=cls.other_area)
         cls.admin = User.objects.create_superuser('pat-admin', department=cls.department)
+        cls.owner.immediate_supervisor = cls.director
+        cls.owner.save(update_fields=['immediate_supervisor'])
         call_command('seed_pat_catalogs', verbosity=0)
         cls.pide = AlignmentReference.objects.get(framework='PIDE', code='N/A')
 
@@ -43,9 +51,55 @@ class PatTests(TestCase):
     def update(self, plan, **extra):
         return self.client.patch(f'/api/v1/annual-plans/{plan["id"]}/', {'version': plan['version'], **extra}, format='json')
 
+    def test_delete_own_unsent_pat_and_keep_assigned_delivery(self):
+        plan = self.create()
+        saved = AnnualPlan.objects.get(pk=plan['id'])
+        now = timezone.now()
+        window = ReportingWindow.objects.create(kind='pat', year=saved.year, quarter=0,
+            opens_at=now-timedelta(days=1), closes_at=now+timedelta(days=1), evaluation_date=now.date())
+        delivery = Obligation.objects.create(window=window, owner=self.owner, department=self.department,
+                                              supervisor=self.director, plan=saved)
+        url = f'/api/v1/annual-plans/{saved.pk}/'
+        self.assertTrue(self.client.get(url).data['can_delete'])
+        self.assertEqual(self.client.delete(url, {'version': plan['version']}, format='json').status_code, 204)
+        self.assertFalse(AnnualPlan.objects.filter(pk=saved.pk).exists())
+        self.assertFalse(PlannedAction.objects.filter(plan_id=saved.pk).exists())
+        self.assertFalse(PlanEvent.objects.filter(plan_id=saved.pk).exists())
+        delivery.refresh_from_db()
+        self.assertIsNone(delivery.plan_id)
+
+    def test_delete_pat_requires_owner_version_and_never_sent(self):
+        plan = self.create()
+        url = f'/api/v1/annual-plans/{plan["id"]}/'
+        self.client.force_authenticate(self.admin)
+        self.assertEqual(self.client.delete(url, {'version': plan['version']}, format='json').status_code, 403)
+        self.client.force_authenticate(self.owner)
+        self.assertEqual(self.client.delete(url, {'version': 99}, format='json').status_code, 409)
+        self.assertEqual(self.client.delete(url, {}, format='json').status_code, 400)
+        saved = AnnualPlan.objects.get(pk=plan['id'])
+        now = timezone.now()
+        window = ReportingWindow.objects.create(kind='pat', year=saved.year, quarter=0,
+            opens_at=now-timedelta(days=1), closes_at=now+timedelta(days=1), evaluation_date=now.date())
+        Obligation.objects.create(window=window, owner=self.owner, department=self.department,
+                                  supervisor=self.director, plan=saved, state='accepted', submitted_at=now)
+        self.assertFalse(self.client.get(url).data['can_delete'])
+        self.assertEqual(self.client.delete(url, {'version': plan['version']}, format='json').status_code, 403)
+        self.assertTrue(AnnualPlan.objects.filter(pk=saved.pk).exists())
+
+    def test_pat_used_by_report_cannot_be_deleted(self):
+        call_command('seed_catalogs', verbosity=0)
+        plan = self.create(year=2026)
+        Record.objects.create(form=FormDefinition.objects.get(pk='informe-trimestral'),
+            owner=self.owner, department=self.department, title='Informe en captura',
+            year=2026, period=1, data={'pat_plan_id': str(plan['id'])})
+        url = f'/api/v1/annual-plans/{plan["id"]}/'
+        self.assertFalse(self.client.get(url).data['can_delete'])
+        self.assertEqual(self.client.delete(url, {'version': plan['version']}, format='json').status_code, 403)
+
     def test_create_relations_identity_and_dynamic_evaluation(self):
         plan = self.create()
-        self.assertEqual(plan['evaluation_year'], 2026)
+        self.assertEqual(plan['evaluation_year'], 2027)
+        self.assertFalse(plan['can_evaluate'])
         self.assertEqual(plan['owner'], self.owner.id)
         self.assertEqual(str(plan['department']), str(self.department.id))
         self.assertEqual(plan['document_code'], 'DP-RG.01')
@@ -54,13 +108,31 @@ class PatTests(TestCase):
         self.assertEqual(ActionMonth.objects.count(), 3)
         self.assertEqual(PlanEvent.objects.get().action, 'created')
 
-    def test_printed_names_are_persistent_but_do_not_authorize(self):
+    def test_senior_cannot_create_own_pat(self):
+        senior = User.objects.create_user('jefe-superior-pat', role=User.Role.SENIOR,
+                                          department=self.department)
+        self.client.force_authenticate(senior)
+        response = self.client.post('/api/v1/annual-plans/', {'year': 2027}, format='json')
+        self.assertEqual(response.status_code, 403)
+        self.assertFalse(AnnualPlan.objects.filter(owner=senior).exists())
+
+    def test_printed_names_come_from_profiles_not_client(self):
+        self.owner.department_text = 'Departamento de Planeación'
+        self.owner.save(update_fields=['department_text'])
         plan = self.create(supervisor_name='Jefa de prueba', responsible_position='Analista',
                            supervisor_position='Dirección', planning_director_name='Titular')
-        self.assertEqual(plan['supervisor_name'], 'Jefa de prueba')
+        self.assertEqual(plan['supervisor_name'], 'Jefa Prueba')
+        self.assertEqual(plan['responsible_name'], 'Ana Pérez')
+        self.assertEqual(plan['affiliation'], 'Planeación PAT')
+        self.assertEqual(plan['department_text'], 'Departamento de Planeación')
+        self.assertEqual(self.update(plan, department_text='Departamento falsificado').status_code, 400)
+        self.assertEqual(plan['responsible_position'], 'Analista institucional')
+        self.assertEqual(plan['supervisor_position'], 'Directora de área')
         self.assertEqual(plan['status'], 'draft')
         self.assertFalse(self.owner.is_staff)
-        self.assertEqual(self.update(plan, supervisor_name='Nombre actualizado').status_code, 200)
+        updated = self.update(plan, supervisor_name='Nombre actualizado')
+        self.assertEqual(updated.status_code, 200)
+        self.assertEqual(updated.data['supervisor_name'], 'Jefa Prueba')
 
     def test_pdf_permissions_version_and_headers(self):
         plan = self.create()
@@ -83,8 +155,8 @@ class PatTests(TestCase):
         self.assertEqual(self.client.get(url, {'version': 1}).status_code, 403)
 
     def test_pdf_long_content_paginates_and_escapes_markup(self):
-        plan = self.create(actions=[{'description': ('Actividad <b>literal</b> & seguimiento. ' * 120), 'months': [12]}],
-                           evaluation_causes='Causa ' * 1600, next_year_decisions='Decisión final')
+        plan = self.create(actions=[{'description': ('Actividad <b>literal</b> & seguimiento. ' * 120), 'months': [12]}])
+        AnnualPlan.objects.filter(pk=plan['id']).update(evaluation_causes='Causa ' * 1600, next_year_decisions='Decisión final')
         response = self.client.get(f'/api/v1/annual-plans/{plan["id"]}/pdf/', {'version': 1})
         self.assertEqual(response.status_code, 200)
         import re
@@ -121,10 +193,11 @@ class PatTests(TestCase):
             self.assertEqual(r.status_code, 400, months)
 
     def test_achievement_is_limited_per_paragraph(self):
+        # La evaluación ya no se captura con el borrador del PAT.
         r = self.client.post('/api/v1/annual-plans/', {'year': 2027, 'evaluation_achievements': ['palabra ' * 101]}, format='json')
         self.assertEqual(r.status_code, 400)
-        plan = self.create(evaluation_achievements=['palabra ' * 100, 'otro logro'])
-        self.assertEqual(len(plan['evaluation_achievements']), 2)
+        plan = self.create()
+        self.assertEqual(plan['evaluation_achievements'], [])
 
     def test_own_scope_and_director_read_only(self):
         plan = self.create()
@@ -136,8 +209,8 @@ class PatTests(TestCase):
             self.assertEqual(self.client.get(url + 'quarterly-source/?quarter=1').status_code, 404)
             self.assertEqual(self.client.get(f'/api/v1/annual-plans/prior-year/?year=2028&plan={plan["id"]}').status_code, 404)
         self.client.force_authenticate(self.director)
-        self.assertFalse(self.client.get(url).data['can_edit'])
-        self.assertEqual(self.update(plan, affiliation='Forbidden').status_code, 403)
+        self.assertEqual(self.client.get(url).status_code, 404)
+        self.assertEqual(self.update(plan, affiliation='Forbidden').status_code, 404)
         self.client.force_authenticate(self.admin)
         self.assertEqual(self.update(plan, affiliation='Permitido').status_code, 200)
 
@@ -151,8 +224,11 @@ class PatTests(TestCase):
         plan = self.create()
         r = self.client.patch(f'/api/v1/annual-plans/{plan["id"]}/', {'year': 2028}, format='json')
         self.assertEqual(r.status_code, 400)
+        r = self.update(plan, year=2028)
+        self.assertEqual(r.status_code, 400)
+        self.assertEqual(AnnualPlan.objects.get(pk=plan['id']).year, 2027)
         action_id = plan['actions'][0]['id']
-        r = self.update(plan, year=2028, actions=[{'id': action_id, 'months': [12], 'description': 'Cambio'}])
+        r = self.update(plan, actions=[{'id': action_id, 'months': [12], 'description': 'Cambio'}])
         self.assertEqual(r.status_code, 200, r.data)
         self.assertEqual(r.data['evaluation_year'], 2027)
         self.assertEqual(r.data['version'], 2)
@@ -237,10 +313,10 @@ class PatTests(TestCase):
         self.assertEqual(self.client.get('/api/v1/annual-plans/prior-year/?year=2030').data['plans'], [])
         self.assertEqual(self.client.get('/api/v1/annual-plans/prior-year/?year=2027&plan=bad').status_code, 400)
 
-    def test_no_authorization_signature_or_delete_endpoints(self):
+    def test_no_authorization_signature_and_delete_requires_version(self):
         plan = self.create()
         url = f'/api/v1/annual-plans/{plan["id"]}/'
-        self.assertEqual(self.client.delete(url).status_code, 405)
+        self.assertEqual(self.client.delete(url).status_code, 400)
         self.assertEqual(self.client.post(url + 'approve/').status_code, 404)
         self.assertEqual(self.update(plan, status='approved').status_code, 400)
 
@@ -252,7 +328,7 @@ class PatTests(TestCase):
                 self.update(plan, affiliation='No debe persistir', actions=[])
         saved = AnnualPlan.objects.get(pk=plan['id'])
         self.assertEqual(saved.version, 1)
-        self.assertEqual(saved.affiliation, '')
+        self.assertEqual(saved.affiliation, 'Planeación PAT')
         self.assertEqual(PlanEvent.objects.count(), 1)
 
     def test_seed_is_idempotent_and_does_not_invent_catalogs(self):

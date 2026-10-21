@@ -1,64 +1,112 @@
 # Control de Planeacion
 
-Actualizado: 7 de octubre de 2026. Esta guia describe codigo implementado,
+Actualizado: 20 de octubre de 2026. Esta guia describe codigo implementado,
 no solo requisitos. Complementa y actualiza el estado de ALCANCE_INSTITUCIONAL.md.
 
 ## Acceso y preparacion
 
-El Superadmin entra al frontend con una cuenta Django que tenga is_superuser=True.
-Sus credenciales permanecen fuera de Git. Cambiar solamente role a superadmin
+El Titular de Planeación entra al frontend con una cuenta Django que tenga is_superuser=True.
+Sus credenciales permanecen fuera de Git. Cambiar solamente `role='superadmin'`
 no concede privilegios. El inicio de esa
-cuenta abre Control de Planeacion. Un auxiliar con planning_access tambien puede
-monitorear, pero no gestionar cuentas, permisos de envio ni dictamenes finales.
+cuenta abre Control de Planeacion. Un auxiliar con planning_access puede
+monitorear y aceptar o devolver entregas en la etapa final de Planeacion,
+pero no gestionar cuentas, permisos de envio ni dictamenes de cumplimiento o gobierno.
 
-1. Crear cuentas y asignar perfiles y departamentos desde Usuarios > Administrar cuentas.
+1. Crear cuentas y asignar perfiles desde Usuarios > Administrar cuentas. Elegir
+   **Área de adscripción** del catálogo para permisos y jefaturas; escribir
+   **Departamento** como dato institucional que aparecerá en los formularios.
    En Usuarios, seleccionar un director y guardar el grupo de trabajadores de
-   su departamento. El jefe predeterminado se aplica a entregas futuras.
+   su área. El jefe predeterminado se aplica a entregas futuras.
 2. Configurar los periodos en Calendario: apertura, cierre, evaluacion y plazo
    entre realizacion de actividad y reporte. T4 permite elegir corte de diciembre.
-3. Al habilitar el periodo PAT se crean las entregas de todos los trabajadores
-   activos con departamento y jefe inmediato predeterminado. Si alguno carece
-   de esa relacion, el servidor rechaza la habilitacion e indica su nombre;
-   puede guardarse primero el periodo deshabilitado. Guardarlo otra vez incorpora
-   trabajadores nuevos sin duplicar entregas ni cambiar jefes ya registrados.
-   Los informes trimestrales siguen asignandose individualmente. Estas
-   obligaciones, no la lista de archivos recibidos, forman el denominador.
-4. Aceptar primero el PAT del ejercicio: trabajador, jefe y Superadmin.
-   Después asignar la entrega trimestral. El trabajador entra a Informe
+3. Guardar el periodo no asigna entregas. En Calendario > Habilitar entregas,
+   elegir el periodo y marcar uno, varios o todos los trabajadores y directores
+   elegibles. El servidor valida todo el grupo y crea las entregas en una sola
+   operacion; toma el jefe inmediato predeterminado de cada cuenta. Si el
+   periodo estaba deshabilitado, esta accion habilita tambien su captura.
+   Se pueden agregar personas mas tarde sin duplicar entregas ni cambiar
+   jefes ya registrados. Las entregas existentes no se eliminan al desmarcar.
+   Estas obligaciones, no la lista de archivos recibidos, forman el denominador.
+4. Aceptar primero el PAT del ejercicio: trabajador, jefaturas y Titular de Planeación o auxiliar autorizado.
+   Después habilitar la entrega trimestral para quienes deban informar. El trabajador entra a Informe
    Trimestral > Entregas y revisiones, elige su PAT aceptado y captura todas
    las actividades programadas para ese trimestre, incluso las no realizadas.
 
-El formulario trimestral parcial en `/informe-trimestral` guarda otro borrador
-con periodo, área y descripción de actividades. **No se envía directamente**:
-el botón Preparar envío institucional lleva a la entrega oficial. Los demás
-campos y adjuntos de aquel borrador aún no persisten en el servidor.
+El formulario DP-RG.02 en `/informe-trimestral` guarda un borrador versionado
+con sus acciones, avances y PAT de origen. **No se envía directamente**: al
+pulsar Preparar envío institucional, el servidor copia la versión guardada a
+la entrega asignada y abre su detalle para que el trabajador confirme el envío
+al jefe. No copia cambios pendientes de guardar ni permite editar la entrega
+por separado de su borrador. La evidencia se conserva solo como enlace HTTPS a
+Google Drive; no se suben imágenes ni otros archivos al servidor.
+
+El vínculo entre ambos registros es estable. Mientras la entrega esté en
+revisión o aceptada, el borrador queda en solo lectura. Si el jefe o
+Planeación devuelve la entrega, el trabajador ve el motivo y las observaciones
+por acción en el mismo editor DP-RG.02, corrige, guarda y vuelve a preparar el
+envío. Cada envío conserva una instantánea de la versión recibida, incluso si
+el trabajador la corrige después. Las observaciones también aparecen junto a
+la acción correspondiente del PAT devuelto.
+
+El año del borrador trimestral se fija al crearlo (hora de Ciudad de México) y
+no se puede cambiar después. El trabajador elige explícitamente entre sus PAT
+del mismo año; el sistema nunca toma por defecto el último editado. El backend
+rechaza PAT ajenos, de otra área o de otro ejercicio, y acciones que no
+pertenecen al PAT elegido. Los informes guardados conservan su año y vínculo.
 
 No se crean periodos ni entregas ficticias en la base local para llenar graficas.
 Sin asignaciones, una persona aparece como Sin asignaciones, no 0% ni 100%.
 
-## Grupos y cuatro perfiles
+## Grupos y cinco perfiles
 
-El Superadmin crea cuentas y cambia nombres o contraseñas en Administración.
-Solo él configura el calendario, asigna entregas y acepta o devuelve la
-revisión final. El director revisa entregas de sus trabajadores asignados;
-puede dar visto bueno o devolver con motivo. El auxiliar con acceso a
-Planeación puede monitorear, pero no aprobar ni crear cuentas. El trabajador
+El Titular de Planeación crea cuentas y cambia nombres o contraseñas en Administración.
+Solo él configura el calendario y asigna entregas. El director revisa entregas de sus trabajadores asignados y
+entrega sus propios formatos a su jefe. El jefe superior solo valida entregas;
+ambos pueden dar visto bueno o devolver con motivo. El auxiliar con acceso a
+Planeación puede monitorear, devolver y aprobar entregas finales, pero no crear
+cuentas ni resolver decisiones reservadas al titular. La etiqueta «Aceptado por
+Auxiliar de Planeación» o «Aceptado por Titular de Planeación» distingue la autoridad en la tabla; el
+historial registra la cuenta y la hora. El trabajador
 elabora, guarda, envía y corrige sus documentos.
 
 En Seguimiento > Usuarios, **Trabajadores por jefe inmediato** muestra los
 directores y los trabajadores activos del mismo departamento. Marcar y guardar
 un grupo asigna ese director como jefe predeterminado; desmarcar a alguien que
-ya dependía de él retira esa relación. El Superadmin puede trasladar un
+ya dependía de él retira esa relación. El Titular de Planeación puede trasladar un
 trabajador desde otro director del área. Se registra el cambio y el servidor
 rechaza una lista desactualizada (409). Las entregas ya asignadas conservan
-el jefe que tenían; solo las nuevas toman la relación actual.
+la ruta de revisión que tenían; solo las nuevas toman la relación actual.
+Las jefaturas entre áreas dependientes y el jefe del propio director se
+configuran en Administración. Véase `docs/JEFES_INMEDIATOS.md`.
+
+Cada cambio de área o jefe exige fecha de vigencia y motivo. Usuarios muestra
+el historial de vigencias al Titular de Planeación; los datos heredados se registran con
+inicio desconocido en vez de asignarles una fecha ficticia. El campo Inicio de
+funciones se registra en la cuenta, separado de la fecha de cambio de jefatura.
+
+## Exenciones y ejercicios anteriores
+
+El Titular de Planeación puede eximir, con motivo auditado, un informe asignado que aún
+no se ha enviado. El estado Exento conserva la asignación pero la excluye de
+informes esperados, vencidos y del porcentaje de cumplimiento. Revocar la
+exención exige un nuevo motivo y devuelve la entrega a Sin enviar. No se puede
+eximir un informe ya enviado ni un PAT.
+
+Un informe pendiente de un ejercicio anterior requiere una **reapertura
+individual** con fecha límite futura y motivo. Se concede o revoca desde el
+detalle de la entrega; no cambia las fechas para otros trabajadores. La
+corrección de una devolución sigue permitida según las demás reglas. La
+reapertura no suspende el permiso individual de envíos ni omite la obligación
+de presentar los trimestres anteriores asignados. Una prórroga ordinaria y una
+reapertura histórica son decisiones distintas, registradas por separado.
 
 ## Enviar el PAT desde su captura
 
 El trabajador guarda el PAT y utiliza **Enviar al jefe inmediato**, junto a
 **Guardar PAT**. La confirmación envía exclusivamente la versión guardada; los
 cambios pendientes deben guardarse primero. El servidor utiliza el jefe de la
-entrega asignada en Calendario, no el nombre libre escrito en la plantilla.
+entrega asignada en Calendario; los nombres y cargos impresos provienen de
+los perfiles, no de campos libres en la plantilla.
 
 `POST /api/v1/annual-plans/{id}/submit/` recibe `{ "version": 3 }` y devuelve el
 PAT actualizado con su estado de revisión y permiso de edición. Reutiliza
@@ -66,8 +114,9 @@ PAT actualizado con su estado de revisión y permiso de edición. Reutiliza
 La vinculación y el envío son atómicos, con bloqueos de periodo, entrega y PAT.
 No crea asignaciones ni reemplaza otro PAT previamente vinculado a la entrega.
 
-El jefe da el visto bueno y la entrega pasa directamente a Planeación. No hace
-falta que el trabajador reciba una autorización para reenviar el mismo archivo.
+Cada jefe da el visto bueno y la entrega pasa al siguiente revisor de la ruta;
+el último la envía a Planeación. No hace falta que el trabajador reciba una
+autorización para reenviar el mismo archivo.
 Si el jefe o Planeación lo devuelve, el trabajador corrige, guarda y vuelve a
 enviarlo al jefe. Mientras está en revisión o aceptado no se puede editar.
 
@@ -108,6 +157,15 @@ Avance anual por actividad conserva otro indicador: realizado aceptado / meta
 anual del PAT * 100. Solo suma cantidades incrementales de informes aceptados;
 no suma unidades incompatibles. Meta cero devuelve No calculable. Este apartado
 se muestra en la vista anual, no como un porcentaje trimestral inventado.
+La cifra global de acciones cumplidas (por ejemplo, 26 de 30) no se infiere
+de ese cociente. El titular de Planeación dictamina cada acción de un PAT
+aceptado como cumplida o no cumplida y escribe el fundamento. El panel cuenta
+únicamente los dictámenes afirmativos vigentes entre todas las acciones de
+PAT aceptados del filtro; muestra por separado los pendientes. Si más tarde
+cambia lo realizado mediante informes aceptados, el dictamen se marca para
+revisión y deja de contarse hasta que el titular vuelva a confirmarlo. El
+auxiliar puede consultarlo, pero no dictaminarlo. Cada decisión conserva actor,
+fecha y evento de auditoría, con control de versión.
 
 Exportar resumen y Exportar seguimiento descargan CSV de la vista correspondiente.
 Se escapan comillas y se neutralizan valores que pudieran interpretarse como
@@ -125,7 +183,7 @@ pendiente de dictamen, apto o no apto. Entregas tambien permite seleccionar solo
 informes ordinarios o destacados. La marca del trabajador nunca aprueba por si
 misma un reporte gubernamental.
 
-Solo el Superadmin puede emitir un dictamen sobre un informe aceptado, indicando
+Solo el Titular de Planeación puede emitir un dictamen sobre un informe aceptado, indicando
 motivo. Cada dictamen queda ligado a la version revisada. Una correccion guardada
 pero no reenviada no reemplaza lo recibido: la bandeja usa la ultima instantanea
 enviada hasta que llegue el reenvio.
@@ -170,6 +228,7 @@ no se inventa una fecha anterior. Un reenvio no sobrescribe el evento inicial.
 - backend/oversight/serializers.py: entradas estrictas, sin campos de identidad/estado.
 - frontend/src/features/seguimiento/ControlPage.jsx: filtros, bandejas y composicion.
 - ReportSummary.jsx y summary.js: grafica/tabla y conteos puros por persona.
+- ActionAssessmentPanel.jsx: dictamen humano anual por accion del PAT.
 - PeoplePanel.jsx: controles individuales con confirmacion mediante Guardar.
 - DeliveryPanel.jsx: captura, revision, acuse y reenvios.
 - api.js: transporte por el cliente HTTP compartido, fechas y CSV.
@@ -184,22 +243,24 @@ POST /api/v1/control/report-access/{user_id}/ recibe exclusivamente:
 { "version": 1, "enabled": false, "reason": "Pausa solicitada por Planeacion" }
 ```
 
-403: no Superadmin. 400: motivo vacio/campos ajenos/cuenta Superadmin como destino.
+403: no Titular de Planeación. 400: motivo vacío/campos ajenos/cuenta del Titular de Planeación como destino.
 409: version obsoleta. No hay reintentos automaticos de escrituras.
+POST /api/v1/control/action-assessments/{action_id}/ recibe `version` (0 si no
+existe dictamen), `fulfilled` y `reason`; solo el Titular de Planeación puede usarlo.
 Consultar docs/openapi.yaml para los demas comandos del flujo.
 
 ## Verificacion y limites
 
-- 70 pruebas Django, incluyendo permisos, pausa/reanudacion, calendario deshabilitado,
+- 126 pruebas Django, incluyendo permisos, pausa/reanudacion, calendario deshabilitado,
   correcciones, version obsoleta, remitente/fechas y destacados antes de aceptacion.
-- 9 pruebas unitarias frontend: adaptadores PAT y formulas/denominadores del resumen.
+- 15 pruebas unitarias frontend: adaptadores PAT e informe y formulas del resumen.
 - Pruebas Playwright de pantallas en escritorio y movil con datos sinteticos
   interceptados solo en navegador; comprueban barras, filtros, CSV, fechas y checkbox.
 - Pruebas de acceso/navegacion con cuentas locales reales, sin generar documentos.
 - Las migraciones agregan campos con envio habilitado por defecto y no borran datos.
 
-No se declara listo para produccion: faltan validacion institucional del indicador
-global de actividades, politica definitiva para actividades posteriores al corte
-de diciembre, exportacion trimestral fiel al Word y pruebas de carga/concurrencia
-con multiples procesos. La captura trimestral operativa no reproduce aun todo el
-formato documental DP-RG.02. Las firmas electronicas siguen excluidas.
+No se declara listo para produccion: Planeación debe definir el criterio humano
+para dictaminar cada acción; faltan la política para actividades posteriores
+al corte de diciembre, homologar y aprobar el PDF trimestral contra la plantilla
+Word original y pruebas de carga/concurrencia con multiples procesos. Las firmas
+electronicas siguen excluidas.

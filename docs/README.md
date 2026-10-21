@@ -4,7 +4,7 @@
 
 - [Control de Planeacion](CONTROL_PLANEACION.md): implementacion vigente, resumen y graficas por trabajador, destacados, permisos individuales, acuses y pruebas.
 
-- [Alcance institucional vigente](ALCANCE_INSTITUCIONAL.md): requisitos confirmados el 24 de septiembre, control del Superadmin, plazos, bloqueos y funciones pendientes.
+- [Alcance institucional vigente](ALCANCE_INSTITUCIONAL.md): requisitos confirmados el 24 de septiembre, control del Titular de Planeación, plazos, bloqueos y funciones pendientes.
 - [Carpetas frontend](../frontend/README.md): separacion PAT, Informe Trimestral y resto de pantallas; archivo inicial para cada integrante.
 
 - [PostgreSQL local](POSTGRESQL.md): conexion activa, pgAdmin 4, traslado de datos, respaldos y pruebas aisladas.

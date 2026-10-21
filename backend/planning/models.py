@@ -51,7 +51,7 @@ class AlignmentReference(models.Model):
 
 
 class AnnualPlan(models.Model):
-    """Borrador anual con identidad de servidor y evaluacion narrativa del ano anterior.
+    """Borrador anual con identidad de servidor y evaluación posterior del mismo año.
 
     Se permiten varios borradores por persona/area/ano: aun no se ha definido
     cual se convierte en el PAT oficial. La evaluacion no agrega esos borradores
@@ -61,6 +61,7 @@ class AnnualPlan(models.Model):
     id = models.UUIDField('Identificador', primary_key=True, default=uuid.uuid4, editable=False)
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, verbose_name='Responsable', on_delete=models.PROTECT)
     department = models.ForeignKey('accounts.Department', verbose_name='Departamento', on_delete=models.PROTECT)
+    department_text = models.CharField('Departamento impreso', max_length=150, blank=True)
     year = models.PositiveSmallIntegerField('Año', validators=[MinValueValidator(2000), MaxValueValidator(2100)])
     responsible_name = models.CharField('Nombre del responsable', max_length=150, blank=True)
     affiliation = models.CharField('Área de adscripción', max_length=150, blank=True)
@@ -69,9 +70,10 @@ class AnnualPlan(models.Model):
     supervisor_name = models.CharField('Nombre del jefe inmediato', max_length=150, blank=True)
     supervisor_position = models.CharField('Cargo del jefe inmediato', max_length=150, blank=True)
     planning_director_name = models.CharField('Nombre del titular de Planeación', max_length=150, blank=True)
-    evaluation_achievements = models.JSONField('Logros del año anterior', default=list, blank=True)
+    evaluation_achievements = models.JSONField('Logros del año evaluado', default=list, blank=True)
     evaluation_causes = models.TextField('Causas de metas no logradas', blank=True, max_length=10000)
     next_year_decisions = models.TextField('Decisiones para el siguiente año', blank=True, max_length=10000)
+    legacy_prior_year_evaluation = models.JSONField('Evaluación anterior archivada', default=dict, blank=True, editable=False)
     status = models.CharField('Estado', max_length=20, choices=[('draft', 'Borrador')], default='draft', editable=False)
     version = models.PositiveIntegerField('Versión', default=1, editable=False)
     created_at = models.DateTimeField('Fecha de creación', auto_now_add=True)
@@ -89,8 +91,8 @@ class AnnualPlan(models.Model):
 
     @property
     def evaluation_year(self):
-        """Nunca persistir un 2025 fijo: PAT 2027 evalua 2026, por ejemplo."""
-        return self.year - 1
+        """El PAT 2027 se evalúa tras los informes del ejercicio 2027."""
+        return self.year
 
     def __str__(self):
         return f'PAT {self.year} - {self.responsible_name or self.owner.username}'
@@ -149,7 +151,7 @@ class PlanEvent(models.Model):
 
     plan = models.ForeignKey(AnnualPlan, verbose_name='PAT', on_delete=models.PROTECT, related_name='events')
     actor = models.ForeignKey(settings.AUTH_USER_MODEL, verbose_name='Usuario responsable', on_delete=models.PROTECT)
-    action = models.CharField('Acción', max_length=20, choices=[('created', 'Creación'), ('updated', 'Actualización')])
+    action = models.CharField('Acción', max_length=20, choices=[('created', 'Creación'), ('updated', 'Actualización'), ('evaluated', 'Evaluación')])
     version = models.PositiveIntegerField('Versión')
     created_at = models.DateTimeField('Fecha de creación', auto_now_add=True)
 

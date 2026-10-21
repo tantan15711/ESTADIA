@@ -2,6 +2,13 @@
 
 export const MONTHS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 
+/** La fecha institucional evita adelantar el ejercicio por la zona horaria del navegador. */
+export function institutionalYear(date = new Date()) {
+  return Number(new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Mexico_City', year: 'numeric',
+  }).format(date));
+}
+
 /** Los IDs temporales son exclusivamente de React; nunca se envian como UUID de BD. */
 export function newAction() {
   return { key: `new-${crypto.randomUUID()}`, description: '', unit: '', planned_quantity: '',
@@ -9,8 +16,12 @@ export function newAction() {
 }
 
 export function newPlan(user) {
-  return { year: new Date().getFullYear(), responsible_name: [user.first_name, user.last_name].filter(Boolean).join(' ') || user.username,
-    affiliation: '', responsible_position: '', supervisor_name: '', supervisor_position: '', planning_director_name: '',
+  return { year: institutionalYear(), responsible_name: [user.first_name, user.last_name].filter(Boolean).join(' '),
+    affiliation: user.affiliation || user.department_name || '',
+    department_text: user.department_text || user.department_name || '',
+    responsible_position: user.position || '',
+    supervisor_name: user.immediate_supervisor_name || '', supervisor_position: user.immediate_supervisor_position || '',
+    planning_director_name: user.planning_director_name || '',
     evaluation_achievements: [], evaluation_causes: '', next_year_decisions: '', actions: [] };
 }
 
@@ -26,11 +37,7 @@ export function fromServer(plan) {
  */
 export function toPayload(plan) {
   return {
-    year: Number(plan.year), responsible_name: plan.responsible_name, affiliation: plan.affiliation,
-    responsible_position: plan.responsible_position || '', supervisor_name: plan.supervisor_name || '',
-    supervisor_position: plan.supervisor_position || '', planning_director_name: plan.planning_director_name || '',
-    evaluation_achievements: plan.evaluation_achievements,
-    evaluation_causes: plan.evaluation_causes, next_year_decisions: plan.next_year_decisions,
+    year: Number(plan.year),
     actions: plan.actions.map((a) => ({ ...(a.id ? { id: a.id } : {}),
       description: a.description, unit: a.unit,
       planned_quantity: a.planned_quantity === '' ? null : a.planned_quantity,

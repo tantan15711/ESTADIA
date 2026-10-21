@@ -1,6 +1,7 @@
 """Validacion de entradas REST y adaptacion de modelos a respuestas JSON."""
 
 import json
+from datetime import datetime
 from jsonschema import Draft202012Validator
 from rest_framework import serializers
 from .models import FormDefinition, Record
@@ -26,18 +27,38 @@ class RecordSerializer(serializers.ModelSerializer):
     owner_name = serializers.CharField(source='owner.username', read_only=True)
     department_name = serializers.CharField(source='department.name', read_only=True)
     can_edit = serializers.SerializerMethodField()
+    can_delete = serializers.SerializerMethodField()
+    workflow_state = serializers.SerializerMethodField()
+    review_issues = serializers.SerializerMethodField()
     version = serializers.IntegerField(min_value=1, required=False)
 
     class Meta:
         model = Record
-        fields = ['id', 'form', 'form_name', 'owner', 'owner_name', 'department', 'department_name',
+        fields = ['id', 'form', 'form_name', 'owner', 'owner_name', 'department', 'department_name', 'department_text',
                   'title', 'year', 'period', 'status', 'data', 'schema_version', 'version',
-                  'created_at', 'updated_at', 'can_edit']
-        read_only_fields = ['id', 'owner', 'department', 'status', 'schema_version', 'created_at', 'updated_at']
+                  'created_at', 'updated_at', 'can_edit', 'can_delete', 'workflow_state', 'review_issues']
+        read_only_fields = ['id', 'owner', 'department', 'department_text', 'status', 'schema_version', 'created_at', 'updated_at']
 
     def get_can_edit(self, obj) -> bool:
         """Orienta la interfaz; no sustituye la comprobacion de permisos del servidor."""
         return can_edit(obj, self.context['request'].user)
+
+    def get_can_delete(self, obj) -> bool:
+        from .deletion import deletion_block_reason
+        return deletion_block_reason(obj, self.context['request'].user) is None
+
+    def get_workflow_state(self, obj) -> str:
+        delivery = getattr(obj, 'official_delivery', None)
+        return delivery.get_state_display() if delivery else 'Borrador sin entrega oficial'
+
+    def get_review_issues(self, obj) -> list:
+        delivery = getattr(obj, 'official_delivery', None)
+        if not delivery or delivery.state != 'correction':
+            return []
+        event = delivery.events.filter(action='return').select_related('actor').first()
+        return [{'target_id': issue['target_id'], 'comment': issue['comment'],
+                 'actor': event.actor.get_full_name() or event.actor.username}
+                for issue in event.snapshot.get('issues', [])] if event else []
 
     def validate(self, attrs):
         """Rechaza entradas incompatibles con estado, calendario, version o schema.
@@ -47,7 +68,7 @@ class RecordSerializer(serializers.ModelSerializer):
         diez errores de schema para evitar respuestas excesivamente extensas.
         """
         # DRF omite campos read-only: aqui se rechaza explicitamente su manipulacion.
-        protected = {'owner', 'department', 'status', 'schema_version'} & self.initial_data.keys()
+        protected = {'owner', 'department', 'department_text', 'status', 'schema_version', 'workflow_state', 'review_issues', 'can_delete'} & self.initial_data.keys()
         if protected:
             raise serializers.ValidationError({key: 'Campo asignado por el servidor.' for key in protected})
         unknown = set(self.initial_data) - set(self.fields)
@@ -69,6 +90,8 @@ class RecordSerializer(serializers.ModelSerializer):
         period = attrs.get('period', self.instance.period if self.instance else 1)
         if period > form.periods_per_year:
             raise serializers.ValidationError({'period': 'Periodo fuera del calendario de este formato.'})
+        if form.pk == 'informe-trimestral' and self.instance and attrs.get('year', self.instance.year) != self.instance.year:
+            raise serializers.ValidationError({'year': 'El año de un informe guardado no se puede cambiar.'})
         payload = attrs.get('data', self.instance.data if self.instance else {})
         if len(json.dumps(payload, ensure_ascii=False).encode('utf-8')) > 100_000:
             raise serializers.ValidationError({'data': 'El borrador excede 100 KB.'})
@@ -77,6 +100,29 @@ class RecordSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({'data': [
                 schema_error_message(error) for error in errors[:10]
             ]})
+        if form.pk == 'informe-trimestral' and payload.get('month_year'):
+            year = attrs.get('year', self.instance.year if self.instance else None)
+            try:
+                selected_month = datetime.strptime(payload['month_year'], '%Y-%m')
+            except ValueError:
+                raise serializers.ValidationError({'data': 'Indica un mes y año válidos.'})
+            if selected_month.year != year:
+                raise serializers.ValidationError({'data': 'El mes debe pertenecer al año fijo del informe.'})
+        if form.pk == 'informe-trimestral' and payload.get('pat_plan_id'):
+            from planning.models import AnnualPlan
+            plan_id = serializers.UUIDField().run_validation(payload['pat_plan_id'])
+            owner = self.instance.owner if self.instance else self.context['request'].user
+            department = self.instance.department if self.instance else owner.department
+            year = attrs.get('year', self.instance.year if self.instance else None)
+            plan = AnnualPlan.objects.filter(pk=plan_id, owner=owner, department=department, year=year).first()
+            if not plan:
+                raise serializers.ValidationError({'data': 'El PAT seleccionado no pertenece al responsable, área y año del informe.'})
+            action_ids = {str(action.pk) for action in plan.actions.filter(is_active=True)}
+            if any(action.get('pat_action_id') and action['pat_action_id'] not in action_ids
+                   for action in payload.get('actions', [])):
+                raise serializers.ValidationError({'data': 'Hay acciones vinculadas a otro PAT o ya archivadas.'})
+        elif form.pk == 'informe-trimestral' and any(action.get('pat_action_id') for action in payload.get('actions', [])):
+            raise serializers.ValidationError({'data': 'Selecciona el PAT de origen antes de guardar acciones vinculadas.'})
         return attrs
 
 

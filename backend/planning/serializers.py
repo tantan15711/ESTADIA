@@ -7,6 +7,7 @@ los ignoraria. La autorizacion real sigue en la vista; can_edit solo orienta UI.
 from rest_framework import serializers
 from forms_app.permissions import can_edit
 from .models import AlignmentReference, AnnualPlan, PlannedAction
+from .services import evaluation_status, evaluation_progress
 
 
 class StrictInputMixin:
@@ -72,17 +73,24 @@ class AnnualPlanSerializer(StrictInputMixin, serializers.ModelSerializer):
     owner_name = serializers.CharField(source='owner.username', read_only=True)
     department_name = serializers.CharField(source='department.name', read_only=True)
     can_edit = serializers.SerializerMethodField()
+    can_delete = serializers.SerializerMethodField()
     workflow_state = serializers.SerializerMethodField()
-    evaluation_achievements = serializers.ListField(child=serializers.CharField(max_length=2000, allow_blank=True), max_length=100, required=False)
+    can_evaluate = serializers.SerializerMethodField()
+    evaluation_block_reason = serializers.SerializerMethodField()
+    evaluation_progress = serializers.SerializerMethodField()
+    review_feedback = serializers.SerializerMethodField()
 
     class Meta:
         model = AnnualPlan
         fields = ['id', 'document_code', 'owner', 'owner_name', 'department', 'department_name',
-                  'year', 'evaluation_year', 'responsible_name', 'affiliation', 'evaluation_achievements',
+                  'department_text', 'year', 'evaluation_year', 'responsible_name', 'affiliation', 'evaluation_achievements',
                   'responsible_position', 'supervisor_name', 'supervisor_position', 'planning_director_name',
                   'evaluation_causes', 'next_year_decisions', 'status', 'version', 'actions',
-                  'created_at', 'updated_at', 'can_edit', 'workflow_state']
-        read_only_fields = ['id', 'owner', 'department', 'status', 'created_at', 'updated_at']
+                  'legacy_prior_year_evaluation', 'created_at', 'updated_at', 'can_edit', 'can_delete', 'workflow_state', 'can_evaluate',
+                  'evaluation_block_reason', 'evaluation_progress', 'review_feedback']
+        read_only_fields = ['id', 'owner', 'department', 'department_text', 'status', 'created_at', 'updated_at',
+                            'evaluation_achievements', 'evaluation_causes', 'next_year_decisions',
+                            'legacy_prior_year_evaluation']
 
     def get_document_code(self, obj) -> str:
         return 'DP-RG.01'
@@ -90,16 +98,33 @@ class AnnualPlanSerializer(StrictInputMixin, serializers.ModelSerializer):
     def get_can_edit(self, obj) -> bool:
         return can_edit(obj, self.context['request'].user) and not obj.obligations.filter(window__kind='pat').exclude(state__in=['draft', 'correction']).exists()
 
+    def get_can_delete(self, obj) -> bool:
+        from forms_app.deletion import deletion_block_reason
+        return deletion_block_reason(obj, self.context['request'].user) is None
+
     def get_workflow_state(self, obj) -> str:
         item = obj.obligations.filter(window__kind='pat').first()
         return item.get_state_display() if item else 'Borrador'
 
-    def validate_evaluation_achievements(self, value):
-        """La plantilla limita cada parrafo/logro a 100 palabras, no todo el apartado."""
-        for index, paragraph in enumerate(value, 1):
-            if len(paragraph.split()) > 100:
-                raise serializers.ValidationError(f'El logro {index} excede 100 palabras.')
-        return [paragraph for paragraph in value if paragraph.strip()]
+    def get_can_evaluate(self, obj) -> bool:
+        return evaluation_status(obj, self.context['request'].user)[0]
+
+    def get_evaluation_block_reason(self, obj) -> str:
+        return evaluation_status(obj, self.context['request'].user)[1]
+
+    def get_evaluation_progress(self, obj) -> list:
+        return evaluation_progress(obj) if self.context['view'].action in {'retrieve', 'evaluation'} else []
+
+    def get_review_feedback(self, obj) -> dict | None:
+        item = obj.obligations.filter(window__kind='pat', state='correction').first()
+        if not item:
+            return None
+        event = item.events.filter(action='return').select_related('actor').first()
+        if not event:
+            return None
+        return {'note': event.note, 'actor': event.actor.get_full_name() or event.actor.username,
+                'issues': event.snapshot.get('issues', [])}
+
 
     def validate(self, attrs):
         """Comprueba version, pertenencia de UUID y correspondencia de cada marco.
@@ -111,6 +136,8 @@ class AnnualPlanSerializer(StrictInputMixin, serializers.ModelSerializer):
             raise serializers.ValidationError({'version': 'Incluye la versión que estás editando.'})
         if not self.instance and 'version' in attrs:
             raise serializers.ValidationError({'version': 'La versión inicial la asigna el servidor.'})
+        if self.instance and 'year' in attrs and attrs['year'] != self.instance.year:
+            raise serializers.ValidationError({'year': 'El año de un PAT guardado no se puede cambiar.'})
         existing = {a.id: a for a in self.instance.actions.all()} if self.instance else {}
         seen = set()
         errors = []
@@ -129,6 +156,22 @@ class AnnualPlanSerializer(StrictInputMixin, serializers.ModelSerializer):
         if any(errors):
             raise serializers.ValidationError({'actions': errors})
         return attrs
+
+
+class EvaluationInput(StrictInputMixin, serializers.Serializer):
+    """Edición independiente, disponible solo al cerrar el ciclo anual."""
+
+    version = serializers.IntegerField(min_value=1)
+    evaluation_achievements = serializers.ListField(
+        child=serializers.CharField(max_length=2000, allow_blank=True), max_length=100)
+    evaluation_causes = serializers.CharField(max_length=10000, allow_blank=True)
+    next_year_decisions = serializers.CharField(max_length=10000, allow_blank=True)
+
+    def validate_evaluation_achievements(self, value):
+        for index, paragraph in enumerate(value, 1):
+            if len(paragraph.split()) > 100:
+                raise serializers.ValidationError(f'El logro {index} excede 100 palabras.')
+        return [paragraph for paragraph in value if paragraph.strip()]
 
 
 class QuarterlySourceSerializer(serializers.Serializer):

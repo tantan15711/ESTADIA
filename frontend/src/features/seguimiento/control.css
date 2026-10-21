@@ -8,6 +8,7 @@
 .report-bar{height:14px;background:#e3e9ed;overflow:hidden}.report-bar>span{height:100%;display:block;background:#326e99}.report-bar.accepted>span{background:#237050}
 .report-access-form{display:grid;gap:8px;min-width:210px;max-width:310px}.report-access-form>small{white-space:normal;overflow-wrap:anywhere}
 .supervisor-group form>label{max-width:460px}.supervisor-workers{border-top:1px solid var(--line);margin:18px 0;max-width:760px}.supervisor-worker{display:flex;align-items:center;gap:12px;padding:13px 4px;border-bottom:1px solid var(--line);font-size:14px}.supervisor-worker input{width:18px;height:18px;margin:0;flex-shrink:0}.supervisor-worker span{min-width:0;overflow-wrap:anywhere}.supervisor-worker small{margin-top:2px}
+.assignment-period-row{display:flex;align-items:end;gap:16px;flex-wrap:wrap;margin:18px 0}.assignment-period{width:min(100%,480px)}.assignment-period-row .primary{white-space:normal;text-align:center}.assignment-toolbar{display:flex;align-items:end;gap:20px;flex-wrap:wrap;margin-top:20px}.assignment-toolbar>label{flex:1;min-width:230px;max-width:480px}.assignment-toolbar .control-actions{margin:0}.assignment-people{border-top:1px solid var(--line);margin:15px 0;max-height:380px;overflow-y:auto}.assignment-person{display:flex;align-items:center;gap:14px;padding:12px 4px;border-bottom:1px solid var(--line);font-size:14px}.assignment-person input{width:18px;height:18px;margin:0;flex-shrink:0}.assignment-person span{flex:1;min-width:0;overflow-wrap:anywhere}.assignment-person small{margin-top:2px}.assignment-person>small{min-width:110px;text-align:right}.assignment-person:has(input:disabled){color:var(--muted)}
 .featured-count{font-size:11px;min-width:20px;background:#e4eef5;color:#24597b;padding:0 5px;border-radius:4px}.featured-label{color:#24597b!important}.government-filter{max-width:360px}
 .submission-receipt{display:grid;gap:5px;background:#edf3f7;border-left:3px solid #326e99;padding:16px;margin:18px 0;font-size:14px;overflow-wrap:anywhere}
 .submission-timeline{padding-left:24px}.submission-timeline li{padding:9px 0;overflow-wrap:anywhere}.submission-timeline time{display:block;font-size:13px;color:var(--muted)}
@@ -20,7 +21,7 @@
 .control-wide{grid-column:1/-1}.control-grid label+label{margin-top:0}
 .control-check{display:flex;align-items:center;gap:9px;font-weight:400;min-height:42px}
 .control-check input{width:18px;height:18px;margin:0;flex-shrink:0}
-.control-totals{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin:22px 0}
+.control-totals{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin:22px 0}
 .control-totals>div{padding:20px 12px}.control-totals strong{display:block;font-size:28px;color:#225240}.control-totals span{font-size:12px;color:var(--muted)}
 .control-totals>div:nth-child(3) strong{color:#326386}.control-totals>div:nth-child(4) strong{color:#a32d3b}.control-totals>div:nth-child(5) strong{color:#85631c}
 .control-section,.control-detail{border-top:1px solid var(--line);margin-top:28px;padding-top:24px}
@@ -28,10 +29,13 @@
 .control-actions label{flex:1;min-width:180px}.control-actions button{flex-shrink:0}
 .control-state{display:inline-block;font-size:12px;padding:3px 8px;border-radius:4px;background:#edf0f2;color:#465664;white-space:nowrap}
 .control-state.accepted{background:#e0f0e7;color:#175839}.control-state.correction{background:#fae7e8;color:#942634}.control-state.boss,.control-state.planning{background:#e3edf9;color:#285578}
+.control-state.exempt{background:#edf0f2;color:#465664}
 .control-review{display:grid;grid-template-columns:1.3fr 1fr;gap:30px;padding:24px 0;border-bottom:1px solid var(--line)}
 .control-review p,.control-review h2,.control-history p{overflow-wrap:anywhere;white-space:pre-wrap}
 .control-plan{max-width:620px;margin:20px 0}.report-entry{border:1px solid var(--line);border-radius:4px;background:white;padding:18px;margin:24px 0}
 .report-entry legend{font-size:14px}.report-entry textarea{min-height:85px}.control-history{border-bottom:1px solid var(--line);padding:16px 0}
 .control-history pre{max-height:340px;overflow:auto;background:#fff;padding:12px;font-size:12px}.control-page .records-table td{max-width:330px;overflow-wrap:anywhere}
 .main-nav{flex-wrap:wrap;column-gap:20px}.control-page .table-scroll{max-width:100%}
+.annual-assessment-form{border-top:1px solid var(--line);margin-top:22px;padding-top:18px;max-width:680px;display:grid;gap:14px}.annual-assessment-form h3,.annual-assessment-form p{margin:0}.annual-assessment-form label{display:grid;gap:6px}.annual-assessment-form textarea{min-height:90px}.annual-assessment-form .control-actions{margin:0}.control-page .records-table td small{display:block;margin-top:4px;white-space:normal}
+.annual-assessment-table{min-width:1050px}.annual-assessment-table td:nth-child(3){min-width:100px;white-space:nowrap}
 @media(max-width:700px){.control-grid,.control-filters{grid-template-columns:1fr}.control-totals{grid-template-columns:repeat(2,minmax(0,1fr))}.control-review{grid-template-columns:1fr;gap:12px}.control-tabs button{font-size:12px;padding:10px}.control-actions{align-items:stretch}.control-actions button{max-width:100%;white-space:normal}.report-entry{padding:12px}.control-page .records-table{min-width:660px}}

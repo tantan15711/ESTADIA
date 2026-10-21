@@ -5,13 +5,18 @@ export const controlApi = {
   load: () => request('/control/'),
   window: (data) => post('windows', data),
   assign: (data) => post('assign', data),
+  assignBulk: (data) => post('assign-bulk', data),
   supervisorGroup: (data) => post('supervisor-group', data),
   save: (id, data) => post(`deliveries/${id}`, data),
+  prepareRecord: (id, data) => post(`prepare-record/${id}`, data),
   transition: (id, data) => post(`transitions/${id}`, data),
   extension: (data) => post('extensions', data),
   decideExtension: (id, data) => post(`extensions/${id}/decide`, data),
   government: (data) => post('government', data),
+  assessAction: (id, data) => post(`action-assessments/${id}`, data),
   reportAccess: (id, data) => post(`report-access/${id}`, data),
+  exemption: (id, data) => post(`exemptions/${id}`, data),
+  historicalAccess: (id, data) => post(`historical-access/${id}`, data),
 };
 
 /** datetime-local representa hora local; la API recibe instantes con zona explicita. */
@@ -30,8 +35,8 @@ export function exportRows(rows) {
 }
 
 export function exportSummary(rows) {
-  downloadCSV('cumplimiento-informes.csv', [['Persona', 'Área', 'Asignados', 'Enviados', 'Sin enviar', 'Aceptados', 'En corrección', 'Tardíos', 'Pendientes vencidos', 'Entrega %', 'Aceptados %', 'En plazo %', 'Último envío UTC'],
-    ...rows.map((p) => [p.name, p.department, p.assigned, p.submitted, p.not_sent, p.accepted, p.corrections, p.late, p.overdue, p.submission_percentage, p.acceptance_percentage, p.timely_percentage, p.latest_submission])]);
+  downloadCSV('cumplimiento-informes.csv', [['Persona', 'Área', 'Asignados', 'Exentos', 'Enviados', 'Sin enviar', 'Aceptados', 'En corrección', 'Tardíos', 'Pendientes vencidos', 'Entrega %', 'Aceptados %', 'En plazo %', 'Último envío UTC'],
+    ...rows.map((p) => [p.name, p.department, p.assigned, p.exempt, p.submitted, p.not_sent, p.accepted, p.corrections, p.late, p.overdue, p.submission_percentage, p.acceptance_percentage, p.timely_percentage, p.latest_submission])]);
 }
 
 function downloadCSV(filename, rows) {
