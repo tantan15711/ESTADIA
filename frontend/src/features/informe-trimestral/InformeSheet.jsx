@@ -14,12 +14,12 @@ function YesNo({ label, name, value, onChange, locked = false }) {
   </span>;
 }
 
-export function GeneralFields({ report, department, onChange }) {
+export function GeneralFields({ report, department, onChange, isQuarterEnabled = () => true }) {
   return <>
     <div className="informe-quarters" role="radiogroup" aria-label="Trimestre">
       <span>Trimestre (marcar con una X):</span>
       {QUARTERS.map((q) => <label key={q.value}>
-        <input type="radio" name="quarter" value={q.value} checked={report.quarter === q.value} onChange={() => onChange('quarter', q.value)} />
+        <input type="radio" name="quarter" value={q.value} checked={report.quarter === q.value} disabled={!isQuarterEnabled(q.value)} onChange={() => onChange('quarter', q.value)} />
         <strong>{q.label}</strong> ({q.months})
       </label>)}
     </div>
@@ -41,8 +41,8 @@ export function PatSyncStatus({ state, quarter, year, onRefresh, onPlan }) {
   else if (quarter && status === 'none') text = `No encontré un PAT ${year} a tu nombre. Solo puedes agregar acciones que no estaban en el PAT.`;
   else if (quarter && status === 'error') text = `No se pudo consultar el PAT: ${message}`;
   else if (quarter && status === 'ready') text = count
-    ? `Se cargaron ${count} ${count === 1 ? 'acción' : 'acciones'} del PAT con meta programada en el trimestre ${quarter}. Reporta el avance realizado (R) de cada una.`
-    : `Tu PAT ${year} no tiene acciones programadas en el trimestre ${quarter}. Puedes agregar acciones que no estaban en el PAT.`;
+    ? `Se cargaron ${count} ${count === 1 ? 'acción' : 'acciones'} del PAT con meta programada en el trimestre ${quarter} del año ${year}. Reporta el avance realizado (R) de cada una.`
+    : `Tu PAT ${year} no tiene acciones programadas en el trimestre ${quarter} del año ${year}. Puedes agregar acciones que no estaban en el PAT.`;
   else if (quarter) text = 'Informe guardado. Usa "Actualizar desde el PAT" para volver a consultar las acciones del trimestre.';
   return <div className={`informe-pat-status${status === 'error' ? ' is-error' : ''}`} role="status">
     <p>{text}</p>

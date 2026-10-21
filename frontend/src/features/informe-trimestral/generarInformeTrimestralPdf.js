@@ -3,10 +3,10 @@ import autoTable from 'jspdf-autotable';
 import { QUARTERS, compliance } from './model.js';
 
 /**
- * PDF del registro DP-RG.02 Rev.02, replicando la hoja del Word: encabezado y pie por pÃ¡gina,
- * una hoja por acciÃ³n (el Word indica "repetir lo anterior para cada acciÃ³n") y firmas al final.
- * Medidas del .docx: carta, mÃ¡rgenes 68/62 pt, tablas en twips / 20.
- * Los textos-guÃ­a del Word ("[Redactar de forma precisaâ€¦]") no se imprimen: ahÃƒÂ­ va lo capturado.
+ * PDF del registro DP-RG.02 Rev.02, replicando la hoja del Word: encabezado y pie por página,
+ * una hoja por acción (el Word indica "repetir lo anterior para cada acción") y firmas al final.
+ * Medidas del .docx: carta, márgenes 68/62 pt, tablas en twips / 20.
+ * Los textos-gu?a del Word no se imprimen: ah? va lo capturado.
  */
 const PAGE_W = 612;
 const PAGE_H = 792;
@@ -43,8 +43,8 @@ const label = (content, fill, props = {}, styles = {}) => cell(content, { fillCo
 const sides = (top, bottom) => ({ top: top ? LINE : 0, right: LINE, bottom: bottom ? LINE : 0, left: LINE });
 
 /**
- * Texto de captura a todo el ancho. Si es largo se parte en filas de pocas lÃ­neas: asÃ­ el salto de
- * pÃ¡gina cae entre lÃ­neas y no manda todo el texto a la hoja siguiente dejando media hoja vacÃ­a.
+ * Texto de captura a todo el ancho. Si es largo se parte en filas de pocas l?neas: as? el salto de
+ * p?gina cae entre l?neas y no manda todo el texto a la hoja siguiente dejando media hoja vac?a.
  */
 function contentRows(doc, text, width, size, minHeight) {
   const value = String(text ?? '').trim();
@@ -64,13 +64,13 @@ function contentRows(doc, text, width, size, minHeight) {
   return rows;
 }
 
-/** Imagen ajustada dentro de una caja, centrada vertical y, si se pide, tambiÃ©n horizontalmente. */
+/** Imagen ajustada dentro de una caja, centrada vertical y, si se pide, también horizontalmente. */
 function drawImage(doc, dataUrl, x, y, maxW, maxH, centerX = false) {
   if (!dataUrl) return;
 
   const validImage = dataUrl.match(/^data:image\/(png|jpeg|jpg|webp);base64,/i);
   if (!validImage) {
-    console.warn("Formato de imagen no compatible con el PDF; se omitirÃ¡ el logo.");
+    console.warn("Formato de imagen no compatible con el PDF; se omitirá el logo.");
     return;
   }
 
@@ -78,7 +78,7 @@ function drawImage(doc, dataUrl, x, y, maxW, maxH, centerX = false) {
   try {
     props = doc.getImageProperties(dataUrl);
   } catch {
-    console.warn("No se pudo leer el logo; se omitirÃ¡.");
+    console.warn("No se pudo leer el logo; se omitirá.");
     return;
   }
   const ratio = props.width / props.height;
@@ -93,7 +93,7 @@ function drawImage(doc, dataUrl, x, y, maxW, maxH, centerX = false) {
 
   const match = dataUrl.match(/^data:image\/(png|jpeg|jpg|webp);base64,/i);
   if (!match) {
-    console.warn("Formato de imagen no compatible con el PDF; se omitirÃ¡ el logo.");
+    console.warn("Formato de imagen no compatible con el PDF; se omitirá el logo.");
     return;
   }
 
@@ -131,12 +131,12 @@ function drawFooter(doc, assets, page, total) {
   doc.line(LEFT, 722.8, RIGHT + 1.5, 722.8);
   drawImage(doc, assets.educacion, 73.4, 723.5, 100, 24);
   doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(0);
-  doc.text('Documento controlado por medios electrÃ³nicos.', 187.5, 731.5);
-  doc.text('Para uso exclusivo de la Universidad PolitÃ©cnica de Tapachula', 187.5, 739.3);
+  doc.text('Documento controlado por medios electrónicos.', 187.5, 731.5);
+  doc.text('Para uso exclusivo de la Universidad Polítecnica de Tapachula', 187.5, 739.3);
   doc.setTextColor(89);
   doc.text('www.uptapachula.edu.mx', 187.5, 747);
   doc.setTextColor(0); doc.setFontSize(6);
-  ['DP-RG.02', 'Rev.02', '12 Feb 2025', `PÃ¡g ${page} de ${total}`].forEach((line, i) => doc.text(line, 495, 728.8 + i * 6.6, { align: 'right' }));
+  ['DP-RG.02', 'Rev.02', '12 Feb 2025', `Pág ${page} de ${total}`].forEach((line, i) => doc.text(line, 495, 728.8 + i * 6.6, { align: 'right' }));
   drawImage(doc, assets.utp, 503, 722.5, 47, 20);
 }
 
@@ -150,7 +150,7 @@ export function buildInformeTrimestralPdf(report, assets = {}) {
   const doc = new jsPDF({ unit: 'pt', format: 'letter' });
   let gap = 0;
 
-  /** Tabla con anchos exactos (pt) y borde izquierdo `left`; continÃºa debajo de la anterior. */
+  /** Tabla con anchos exactos (pt) y borde izquierdo `left`; continúa debajo de la anterior. */
   const table = (body, widths, left, extra = {}) => {
     autoTable(doc, {
       theme: 'grid', body, styles: BASE_STYLES,
@@ -176,7 +176,7 @@ export function buildInformeTrimestralPdf(report, assets = {}) {
 
   const blocks = actions.length ? actions : [{}];
   blocks.forEach((a, index) => {
-    // Cada acciÃ³n repite la hoja; continÃºa en la misma pÃ¡gina solo si queda espacio de sobra.
+    // Cada acción repite la hoja; continúa en la misma página solo si queda espacio de sobra.
     let startY = BODY_TOP;
     if (index > 0) {
       const finalY = doc.lastAutoTable ? doc.lastAutoTable.finalY : BODY_TOP;
@@ -192,17 +192,17 @@ export function buildInformeTrimestralPdf(report, assets = {}) {
       QUARTERS.map((q) => cell(mark(String(quarter), q.value), { halign: 'center', fontStyle: 'bold', minCellHeight: 17 })),
     ], w1, RIGHT - sum(w1), { startY });
 
-    // Tabla 2: Ã¡rea, mes y aÃ±o, PIDE / CACEI / SEAES (de esta acciÃ³n).
+    // Tabla 2: área, mes y año, PIDE / CACEI / SEAES (de esta acción).
     gap = 14;
     const w2 = [1772, 1244, 1590, 1750, 1310, 1981].map(tw);
     table([
-      [label('Ãrea Trabajo:', G3, {}, { minCellHeight: 24 }), cell(workArea, {}, { colSpan: 3 }),
-        label('Mes y aÃ±o:', G3, {}, { halign: 'right' }), cell(monthYear(month), { halign: 'center' })],
+      [label('Área Trabajo:', G3, {}, { minCellHeight: 24 }), cell(workArea, {}, { colSpan: 3 }),
+        label('Mes y año:', G3, {}, { halign: 'right' }), cell(monthYear(month), { halign: 'center' })],
       [label('PIDE', G3, {}, { minCellHeight: 20 }), cell(a.pide_code || a.pide), label('CACEI', G3), cell(a.cacei_code || a.cacei),
         label('SEAES', G3, {}, { halign: 'right' }), cell(a.seaes_code || a.seaes)],
     ], w2, 67.65);
 
-    // Tabla 3: bloque de la acciÃ³n.
+    // Tabla 3: bloque de la acción.
     gap = 19;
     const w3 = [2195, 268, 824, 1948, 1983, 1062, 79, 612, 653].map(tw);
     const full = sum(w3);
@@ -214,23 +214,23 @@ export function buildInformeTrimestralPdf(report, assets = {}) {
     const link = a.evidence_url ? { url: a.evidence_url } : {};
 
     table([
-      [label('NÃºmero de AcciÃ³n:', G1, { rowSpan: 2 }), cell(a.number, { halign: 'center', fontStyle: 'bold' }, { colSpan: 2, rowSpan: 2 }),
-        label('AcciÃ³n especificada en el PAT\n(Marcar con una X)', G1, { colSpan: 4, rowSpan: 2 }),
+      [label('Número de Acción:', G1, { rowSpan: 2 }), cell(a.number, { halign: 'center', fontStyle: 'bold' }, { colSpan: 2, rowSpan: 2 }),
+        label('Acción especificada en el PAT\n(Marcar con una X)', G1, { colSpan: 4, rowSpan: 2 }),
         label('SI', G1), label('NO', G1)],
       [cell(mark(a.in_pat, 'si'), { halign: 'center', fontStyle: 'bold', minCellHeight: 14 }), cell(mark(a.in_pat, 'no'), { halign: 'center', fontStyle: 'bold' })],
       ...contentRows(doc, a.pat_action, full, 10, 39),
-      [label('DescripciÃ³n de Actividades Desarrolladas', G1, { colSpan: 9 }, { minCellHeight: 20 })],
+      [label('Descripción de Actividades Desarrolladas', G1, { colSpan: 9 }, { minCellHeight: 20 })],
       ...contentRows(doc, a.description, full, 10, 50),
       [label('Programado (P):', G2, { colSpan: 2 }, { minCellHeight: 27.7 }), label('Realizado (R):', G2, { colSpan: 2 }),
-        label('Cumplimiento\n((R/P)*100):', G2), label('JustificaciÃ³n de incumplimiento', G2, { colSpan: 4 })],
+        label('Cumplimiento\n((R/P)*100):', G2), label('Justificación de incumplimiento', G2, { colSpan: 4 })],
       [cell(withUnit(planned), { fontSize: 9, valign: 'top', minCellHeight: 42.6 }, { colSpan: 2 }), cell(withUnit(a.done), { fontSize: 9, valign: 'top' }, { colSpan: 2 }),
         cell(percentText, { fontSize: 9, valign: 'top' }), cell(a.shortfall_reason, { fontSize: 9, valign: 'top' }, { colSpan: 4 })],
       [label('Impacto de la actividad:', G2, { colSpan: 2, rowSpan: 3 }, { halign: 'left' }), cell(a.impact, { valign: 'top' }, { colSpan: 4, rowSpan: 3 }),
         cell('Destacar\npara informe\nde Gobierno', { fontStyle: 'bold', halign: 'center', minCellHeight: 36, cellPadding: { top: 2, bottom: 2, left: 1, right: 1 } }, { colSpan: 3 })],
       [cell('SI', { fontStyle: 'bold', halign: 'center', fontSize: 9, minCellHeight: 17 }, { colSpan: 2 }), cell('NO', { fontStyle: 'bold', halign: 'center', fontSize: 9 })],
       [cell(mark(a.highlight, 'si'), { fontStyle: 'bold', halign: 'center', minCellHeight: 20 }, { colSpan: 2 }), cell(mark(a.highlight, 'no'), { fontStyle: 'bold', halign: 'center' })],
-      [label('Fecha de RealizaciÃ³n:', G2, { colSpan: 2 }, { halign: 'left', minCellHeight: 27.6 }), cell(longDate(a.done_date), {}, { colSpan: 7 })],
-      [label('Evidencia fotogrÃ¡fica:', G2, { colSpan: 9 }, { halign: 'left', minCellHeight: 25.7 })],
+      [label('Fecha de Realización:', G2, { colSpan: 2 }, { halign: 'left', minCellHeight: 27.6 }), cell(longDate(a.done_date), {}, { colSpan: 7 })],
+      [label('Evidencia fotográfica:', G2, { colSpan: 9 }, { halign: 'left', minCellHeight: 25.7 })],
       [cell(a.evidence_url, { textColor: LINK, minCellHeight: 30 }, { colSpan: 9, ...link })],
     ], w3, LEFT);
   });
@@ -246,8 +246,8 @@ export function buildInformeTrimestralPdf(report, assets = {}) {
     margin: { left: LEFT + 1.9, right: PAGE_W - LEFT - 1.9 - sum(w4), top: BODY_TOP, bottom: PAGE_H - BODY_BOTTOM },
     tableWidth: sum(w4), columnStyles: { 0: { cellWidth: w4[0] }, 1: { cellWidth: w4[1] } },
     body: [
-      [sign('ElaborÃ³', preparedBy), cell(`Tapachula, Chiapas, a ${longDate(reportDate) || '___  de ____  de _____'}`, { fontStyle: 'bold', halign: 'center' })],
-      [sign('Vo.Bo.', approvedBy), cell(receivedDate ? `Fecha de recepciÃ³n\n${longDate(receivedDate)}` : 'Fecha de recepciÃ³n', { fontStyle: 'bold', halign: 'center' })],
+      [sign('Elaboró', preparedBy), cell(`Tapachula, Chiapas, a ${longDate(reportDate) || '___  de ____  de _____'}`, { fontStyle: 'bold', halign: 'center' })],
+      [sign('Vo.Bo.', approvedBy), cell(receivedDate ? `Fecha de recepción\n${longDate(receivedDate)}` : 'Fecha de recepción', { fontStyle: 'bold', halign: 'center' })],
     ],
   });
 

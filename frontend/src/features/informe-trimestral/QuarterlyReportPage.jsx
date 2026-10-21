@@ -25,6 +25,8 @@ export default function QuarterlyReportPage() {
   const { user, setHasUnsavedChanges } = useAuth();
   const [report, setReport] = useState(() => newReport(user));
   const [record, setRecord] = useState(null);
+  const [savedQuarters, setSavedQuarters] = useState([]);
+  const [quartersLoading, setQuartersLoading] = useState(false);
   const [references, setReferences] = useState([]);
   const [patState, setPatState] = useState(IDLE);
   const [formDefinition, setFormDefinition] = useState(null);
@@ -68,6 +70,56 @@ export default function QuarterlyReportPage() {
     }).catch((e) => { if (active) setLoadError(e.message); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [id, retry, user]);
+  useEffect(() => {
+    let active = true;
+
+    async function loadSavedQuarters() {
+      setQuartersLoading(true);
+
+      try {
+        const forms = await formsApi.list();
+        const formItems = Array.isArray(forms) ? forms : (forms.results || []);
+        const form = formItems.find(
+          (item) => item.code === 'informe-trimestral'
+        );
+
+        if (!form) {
+          throw new Error('No se encontró el formato Informe Trimestral.');
+        }
+
+        const result = await recordsApi.list({
+          form: form.id ?? form.code,
+          year: String(report.year),
+        });
+
+        if (!active) return;
+
+        const items = Array.isArray(result)
+          ? result
+          : (result.results || []);
+
+        const periods = items
+          .filter((item) => Number(item.year) === Number(report.year))
+          .map((item) => Number(item.period))
+          .filter((period) => period >= 1 && period <= 4);
+
+        setSavedQuarters([...new Set(periods)]);
+      } catch (e) {
+        if (active) {
+          setSavedQuarters([]);
+          console.error('No se pudieron consultar los trimestres guardados:', e);
+        }
+      } finally {
+        if (active) setQuartersLoading(false);
+      }
+    }
+
+    loadSavedQuarters();
+
+    return () => {
+      active = false;
+    };
+  }, [report.year, record?.id]);
 
   /**
    * Consulta el PAT del usuario para el año y trimestre indicados y deja las acciones con meta
@@ -101,7 +153,18 @@ export default function QuarterlyReportPage() {
     }
   }
 
+  function isQuarterEnabled(quarter) {
+    const selected = Number(quarter);
+    if (selected === 1) return true;
+    if (quartersLoading) return false;
+
+    for (let previous = 1; previous < selected; previous += 1) {
+      if (!savedQuarters.includes(previous)) return false;
+    }
+    return selected >= 2 && selected <= 4;
+  }
   function changeField(key, value) {
+    if (key === 'quarter' && !isQuarterEnabled(value)) return;
     const resync = key === 'quarter' || key === 'year';
     // Cambiar de trimestre reemplaza las acciones del PAT: no se hace en silencio si ya hay captura.
     if (resync && report.actions.some((a) => isPatAction(a) && hasData(a))
@@ -137,6 +200,16 @@ export default function QuarterlyReportPage() {
         updated = await recordsApi.create({ form: form.code, ...payload });
       }
       setRecord(updated);
+      setSavedQuarters((current) => {
+        const savedYear = Number(updated.year ?? report.year);
+        const savedPeriod = Number(updated.period ?? report.quarter);
+
+        if (savedYear !== Number(report.year) || savedPeriod < 1 || savedPeriod > 4) {
+          return current;
+        }
+
+        return [...new Set([...current, savedPeriod])];
+      });
       if (!Array.isArray(updated.data?.actions)) {
         // El servidor descartó las acciones: se conserva lo capturado en pantalla para no perderlo.
         setError('El servidor guardó el informe pero no conservó las acciones. Pide a backend que permita "actions" en el esquema de informe-trimestral.');
@@ -170,7 +243,7 @@ export default function QuarterlyReportPage() {
       <div className="sheet-scroll" role="region" aria-label="Hoja del informe trimestral" tabIndex="0"><section className="pat-sheet">
         <SheetHeader />
         <fieldset className="informe-fields" disabled={disabled}>
-          <GeneralFields report={report} department={record?.department_name || user.department_name || ''} onChange={changeField} />
+          <GeneralFields report={report} department={record?.department_name || user.department_name || ''} onChange={changeField} isQuarterEnabled={isQuarterEnabled} />
           <PatSyncStatus state={patState} quarter={report.quarter} year={report.year} onRefresh={() => refresh()} onPlan={refresh} />
           {report.actions.map((action, index) => (
             <ActionBlock key={action.key} action={action} index={index} report={report} references={references}
