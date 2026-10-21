@@ -14,15 +14,10 @@ import './informe-sheet.css';
 const IDLE = { status: 'idle', plans: [], planId: '', count: 0, message: '' };
 
 async function ownPlans(year, userId) {
-  const plans = [];
-  let page = 1;
-  let result;
-  do {
-    result = await patApi.list({ year, page });
-    plans.push(...result.results.filter((plan) => Number(plan.year) === Number(year) && String(plan.owner) === String(userId)));
-    page += 1;
-  } while (result.next);
-  return plans.sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+  const plans = await patApi.listAll({ year });
+  return plans
+    .filter((plan) => Number(plan.year) === Number(year) && String(plan.owner) === String(userId))
+    .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
 }
 
 /**

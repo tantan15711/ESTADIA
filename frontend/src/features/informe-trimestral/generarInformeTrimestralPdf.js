@@ -66,12 +66,16 @@ function contentRows(doc, text, width, size, minHeight) {
 
 /** Imagen ajustada dentro de una caja, centrada vertical y, si se pide, también horizontalmente. */
 function drawImage(doc, dataUrl, x, y, maxW, maxH, centerX = false) {
-  if (!dataUrl) return;
-  const props = doc.getImageProperties(dataUrl);
-  const ratio = props.width / props.height;
-  let w = maxW; let h = w / ratio;
-  if (h > maxH) { h = maxH; w = h * ratio; }
-  doc.addImage(dataUrl, props.fileType, x + (centerX ? (maxW - w) / 2 : 0), y + (maxH - h) / 2, w, h);
+  if (!/^data:image\/(png|jpe?g|webp);base64,/i.test(dataUrl || '')) return;
+  try {
+    const props = doc.getImageProperties(dataUrl);
+    const ratio = props.width / props.height;
+    let w = maxW; let h = w / ratio;
+    if (h > maxH) { h = maxH; w = h * ratio; }
+    doc.addImage(dataUrl, props.fileType, x + (centerX ? (maxW - w) / 2 : 0), y + (maxH - h) / 2, w, h);
+  } catch {
+    // El informe sigue siendo descargable si un logo no se puede interpretar.
+  }
 }
 
 function drawHeader(doc, assets) {

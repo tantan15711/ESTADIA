@@ -89,6 +89,19 @@ export const patApi = {
   },
   alignments: () => request('/alignments/'),
   list: (filters = {}) => request(`/annual-plans/?${new URLSearchParams(Object.entries(filters).filter(([, value]) => value !== ''))}`),
+  listAll: async (filters = {}) => {
+    const results = [];
+    let page = 1;
+    let next = true;
+    while (next) {
+      const params = new URLSearchParams({ ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== '' )), page: String(page) });
+      const data = await request(`/annual-plans/?${params}`);
+      results.push(...(data.results || []));
+      next = Boolean(data.next);
+      page += 1;
+    }
+    return results;
+  },
   get: (id) => request(`/annual-plans/${id}/`),
   create: (data) => request('/annual-plans/', { method: 'POST', body: data }),
   update: (id, data) => request(`/annual-plans/${id}/`, { method: 'PATCH', body: data }),

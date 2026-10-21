@@ -12,10 +12,17 @@ test('el informe espera la elección del PAT propio y mantiene fijo el año', as
     { id: other, owner: 2, year, responsible_name: 'Otra persona', workflow_state: 'Aceptado', updated_at: '2026-10-02T00:00:00Z' },
   ];
   const viewed = [];
+  const requestedPages = [];
   await page.route('**/api/v1/auth/me/', (route) => route.fulfill({ json: { id: 1, username: 'Wendy Marroquín', role: 'trabajador', department_name: 'Servicios Escolares' } }));
   await page.route('**/api/v1/auth/csrf/', (route) => route.fulfill({ json: { csrf_token: 'fixture-only' } }));
   await page.route('**/api/v1/alignments/', (route) => route.fulfill({ json: [] }));
-  await page.route(/\/api\/v1\/annual-plans\/\?.*/, (route) => route.fulfill({ json: { results: plans, next: null } }));
+  await page.route(/\/api\/v1\/annual-plans\/\?.*/, (route) => {
+    const pageNumber = Number(new URL(route.request().url()).searchParams.get('page'));
+    requestedPages.push(pageNumber);
+    return route.fulfill({ json: pageNumber === 1
+      ? { results: [plans[2]], next: '/api/v1/annual-plans/?page=2' }
+      : { results: plans.slice(0, 2), next: null } });
+  });
   await page.route(/\/api\/v1\/annual-plans\/[0-9a-f-]+\/$/, (route) => {
     const id = route.request().url().split('/').at(-2);
     viewed.push(id);
@@ -30,6 +37,7 @@ test('el informe espera la elección del PAT propio y mantiene fijo el año', as
   await expect(page.getByText(/No se cargarán acciones hasta que lo confirmes/)).toBeVisible();
   expect(viewed).toEqual([]);
   await expect(page.getByRole('option', { name: /Otra persona/ })).toHaveCount(0);
+  expect(requestedPages).toEqual([1, 2]);
   await page.getByLabel('PAT de este informe').selectOption(first);
   await expect(page.getByRole('textbox', { name: 'Acción especificada en el PAT' })).toHaveValue('Atención escolar');
   expect(viewed).toEqual([first]);
