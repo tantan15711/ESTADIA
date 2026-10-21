@@ -1,386 +1,193 @@
-import { Link } from 'react-router-dom';
-import { ArrowLeft } from 'lucide-react';
-import { useState } from 'react';
-import { formsApi, recordsApi } from '../../api/client';
-import './informe-trimestral.css';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, Check, Download, Plus, RefreshCw, Save, Send } from 'lucide-react';
+import { formsApi, patApi, recordsApi } from '../../api/client';
+import { useAuth } from '../../auth/AuthContext';
+import { ActionBlock, GeneralFields, PatSyncStatus, PendingList, SheetHeader, SignatureFields } from './InformeSheet';
+import { actionsFromPat, fromServer, hasData, isPatAction, mergeActions, newExtraAction, newReport, pendingIssues, toPayload, validate } from './model';
+import { generarInformeTrimestralPdf } from './generarInformeTrimestralPdf';
+import '../pat/pat.css';
+import '../pat/sheet.css';
+import './informe-sheet.css';
 
+const IDLE = { status: 'idle', plans: [], planId: '', count: 0, message: '' };
+
+/**
+ * Registro DP-RG.02. Misma estructura que PatEditorPage: la página es dueña del estado,
+ * los hijos solo emiten cambios y un único guardado envía todo el borrador dentro de `data`.
+ * Al elegir el trimestre se consultan las acciones del PAT del usuario con meta programada en él;
+ * entran con "Acción en el PAT = SÍ" y el avance realizado (R) es obligatorio.
+ * El envío institucional sigue en entregas/; el PDF se genera en el navegador.
+ */
 export default function QuarterlyReportPage() {
-  const [actividadDestacada, setActividadDestacada] = useState('');
-  const [anio, setAnio] = useState('2026');
-  const [trimestre, setTrimestre] = useState('');
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const { user, setHasUnsavedChanges } = useAuth();
+  const [report, setReport] = useState(() => newReport(user));
+  const [record, setRecord] = useState(null);
+  const [references, setReferences] = useState([]);
+  const [patState, setPatState] = useState(IDLE);
   const [formDefinition, setFormDefinition] = useState(null);
-  const [recordId, setRecordId] = useState(null);
-  const [recordVersion, setRecordVersion] = useState(null);
-  const [guardando, setGuardando] = useState(false);
-  const guardarBorrador = async () => {
-  if (!trimestre) {
-    alert('Selecciona un trimestre antes de guardar.');
-    return;
-  }
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  const [error, setError] = useState('');
+  const [retry, setRetry] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [conflict, setConflict] = useState(false);
+  const saveLock = useRef(false);
+  const syncToken = useRef(0);
+  const blocker = useBlocker(() => dirty && !saveLock.current);
 
-  const formulario = document.querySelector('.informe-trimestral');
+  useEffect(() => {
+    setHasUnsavedChanges(dirty);
+    return () => setHasUnsavedChanges(false);
+  }, [dirty, setHasUnsavedChanges]);
+  useEffect(() => {
+    if (blocker.state === 'blocked') {
+      if (window.confirm('Hay cambios sin guardar en el informe. ¿Salir?')) blocker.proceed();
+      else blocker.reset();
+    }
+  }, [blocker]);
+  useEffect(() => {
+    const warn = (event) => { if (dirty) { event.preventDefault(); event.returnValue = ''; } };
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [dirty]);
+  useEffect(() => {
+    let active = true;
+    setLoading(true); setLoadError(''); setError(''); setConflict(false); setSaved(false); setPatState(IDLE);
+    // Si el catálogo no carga, PIDE/CACEI/SEAES caen a texto libre en vez de bloquear el informe.
+    Promise.all([patApi.alignments().catch(() => []), id ? recordsApi.get(id) : null]).then(([catalog, saved]) => {
+      if (!active) return;
+      if (saved && saved.form !== 'informe-trimestral') throw new Error('El registro no es un Informe Trimestral.');
+      const loaded = saved ? fromServer(saved) : newReport(user);
+      setReferences(catalog); setRecord(saved); setReport(loaded); setDirty(false);
+      setPatState({ ...IDLE, planId: loaded.pat_plan_id });
+    }).catch((e) => { if (active) setLoadError(e.message); }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [id, retry, user]);
 
-  const area = formulario.querySelector(
-    'section:nth-of-type(1) input[type="text"]'
-  )?.value || '';
-
-  const actividades = formulario.querySelector(
-    'section:nth-of-type(3) textarea'
-  )?.value || '';
-
-  if (!area.trim()) {
-    alert('Completa el área antes de guardar.');
-    return;
-  }
-
-  if (!actividades.trim()) {
-    alert('Completa las actividades realizadas antes de guardar.');
-    return;
-  }
-
-  setGuardando(true);
-
-  try {
-    let form = formDefinition;
-
-    if (!form) {
-      const forms = await formsApi.list();
-      form = forms.find((item) => item.code === 'informe-trimestral');
-
-      if (!form) {
-        throw new Error('El formato Informe Trimestral no está disponible.');
+  /**
+   * Consulta el PAT del usuario para el año y trimestre indicados y deja las acciones con meta
+   * programada en él. Con `carry` conserva lo ya capturado; sin él (otro trimestre) las parte de cero.
+   */
+  async function syncFromPat({ quarter, year, planId = '', carry }) {
+    if (!quarter || !/^\d{4}$/.test(String(year))) return;
+    const token = ++syncToken.current;
+    setPatState((current) => ({ ...current, status: 'loading', message: '' }));
+    try {
+      const list = await patApi.list({ year, search: '', page: 1 });
+      // Solo el PAT propio: Django ya limita el listado, pero un director o superadmin ve más de uno.
+      const mine = list.results
+        .filter((plan) => Number(plan.year) === Number(year) && (plan.owner === undefined ? plan.can_edit : String(plan.owner) === String(user.id)))
+        .sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
+      if (token !== syncToken.current) return;
+      if (!mine.length) {
+        setReport((current) => ({ ...current, pat_plan_id: '', actions: mergeActions(current.actions, [], { carry }) }));
+        setPatState({ ...IDLE, status: 'none' }); setDirty(true); setSaved(false);
+        return;
       }
-
-      setFormDefinition(form);
+      const chosen = mine.find((plan) => String(plan.id) === String(planId)) || mine[0];
+      const plan = await patApi.get(chosen.id);
+      if (token !== syncToken.current) return;
+      const fresh = actionsFromPat(plan, quarter, references);
+      setReport((current) => ({ ...current, pat_plan_id: String(chosen.id), actions: mergeActions(current.actions, fresh, { carry }) }));
+      setPatState({ status: 'ready', plans: mine, planId: String(chosen.id), count: fresh.length, message: '' });
+      setDirty(true); setSaved(false);
+    } catch (e) {
+      if (token === syncToken.current) setPatState((current) => ({ ...current, status: 'error', message: e.message }));
     }
-
-    const data = {
-      area_trabajo: area.trim(),
-      descripcion_actividades: actividades.trim(),
-      observaciones: '',
-    };
-
-   let record;
-
-if (recordId) {
-  record = await recordsApi.update(recordId, {
-    title: `Informe Trimestral - ${anio} - T${trimestre}`,
-    year: Number(anio),
-    period: Number(trimestre),
-    data,
-    version: recordVersion,
-  });
-} else {
-  record = await recordsApi.create({
-    form: form.code,
-    title: `Informe Trimestral - ${anio} - T${trimestre}`,
-    year: Number(anio),
-    period: Number(trimestre),
-    data,
-  });
- }
-    setRecordId(record.id);
-    setRecordVersion(record.version);
-
-    alert('Borrador guardado correctamente.');
-  } catch (error) {
-    alert(error.message || 'No se pudo guardar el borrador.');
-  } finally {
-    setGuardando(false);
-  }
-  };
-const enviarInforme = () => {
-  const formulario = document.querySelector(
-    '.informe-trimestral'
-  );
-
-  const obligatorios = formulario.querySelectorAll(
-    '[required]'
-  );
-
-  const faltantes = Array.from(obligatorios).filter((campo) => {
-    if (campo.type === 'radio') {
-      return !formulario.querySelector(
-        `input[name="${campo.name}"]:checked`
-      );
-    }
-
-    return !campo.value.trim();
-  });
-
-  if (faltantes.length > 0) {
-    alert('Completa todos los campos obligatorios antes de enviar.');
-    faltantes[0].focus();
-    return;
   }
 
-  alert('Validación completada. Falta conectar el envío con el servidor.');
-};
-  return (
-    <div className="informe-trimestral">
-      
-      <Link className="back-link" to="/">
-        <ArrowLeft size={17} />
-        Volver al inicio
-      </Link>
+  function changeField(key, value) {
+    const resync = key === 'quarter' || key === 'year';
+    // Cambiar de trimestre reemplaza las acciones del PAT: no se hace en silencio si ya hay captura.
+    if (resync && report.actions.some((a) => isPatAction(a) && hasData(a))
+      && !window.confirm('Cambiar el trimestre o el año reemplaza las acciones del PAT que ya capturaste. ¿Continuar?')) return;
+    const next = { ...report, [key]: value };
+    setReport(next); setDirty(true); setSaved(false);
+    if (resync) syncFromPat({ quarter: next.quarter, year: next.year, carry: false });
+  }
+  const changeAction = (key, next) => changeField('actions', report.actions.map((a) => (a.key === key ? next : a)));
+  const addAction = () => changeField('actions', [...report.actions, newExtraAction()]);
+  // Solo se pueden quitar las acciones agregadas a mano: las del PAT son obligatorias.
+  const removeAction = (key) => changeField('actions', report.actions.filter((a) => a.key !== key || isPatAction(a)));
+  const refresh = (planId) => syncFromPat({ quarter: report.quarter, year: report.year, planId: planId ?? (patState.planId || report.pat_plan_id), carry: true });
 
-      <div className="page-heading">
-        <div>
-          <p className="eyebrow">DP-RG.02</p>
-          <h1>Informe Trimestral</h1>
-        </div>
+  async function save(event) {
+    event.preventDefault();
+    if (saveLock.current || conflict) return;
+    const problem = validate(report);
+    if (problem) { setError(problem); return; }
+    saveLock.current = true; setBusy(true); setError(''); setSaved(false);
+    try {
+      const payload = toPayload(report, record?.data || {});
+      let updated;
+      if (record) {
+        updated = await recordsApi.update(record.id, { ...payload, version: record.version });
+      } else {
+        let form = formDefinition;
+        if (!form) {
+          form = (await formsApi.list()).find((item) => item.code === 'informe-trimestral');
+          if (!form) throw new Error('El formato Informe Trimestral no está disponible.');
+          setFormDefinition(form);
+        }
+        updated = await recordsApi.create({ form: form.code, ...payload });
+      }
+      setRecord(updated);
+      if (!Array.isArray(updated.data?.actions)) {
+        // El servidor descartó las acciones: se conserva lo capturado en pantalla para no perderlo.
+        setError('El servidor guardó el informe pero no conservó las acciones. Pide a backend que permita "actions" en el esquema de informe-trimestral.');
+        return;
+      }
+      setReport(fromServer(updated)); setDirty(false); setSaved(true);
+      if (!record) navigate(`/informe-trimestral/${updated.id}`, { replace: true });
+    } catch (e) { setError(e.message || 'No se pudo guardar el informe.'); setConflict(e.status === 409); }
+    finally { saveLock.current = false; setBusy(false); }
+  }
 
-        <span className="status">Pendiente</span>
+  async function exportPdf() {
+    setError('');
+    const pending = pendingIssues(report);
+    if (pending.length && !window.confirm(`El informe tiene ${pending.length} pendiente(s) por completar. ¿Descargar el PDF de todos modos?`)) return;
+    try {
+      await generarInformeTrimestralPdf({ ...toPayload(report, record?.data).data, year: report.year, quarter: report.quarter });
+    } catch (e) { setError(e.message || 'No se pudo generar el PDF.'); }
+  }
+
+  if (loading) return <p role="status">Cargando informe...</p>;
+  if (loadError) return <><p className="error" role="alert">{loadError}</p><button onClick={() => setRetry(retry + 1)}><RefreshCw size={17} />Reintentar</button><Link className="back-link" to="/informe-trimestral/guardados">Volver a informes guardados</Link></>;
+  const readonly = Boolean(record && !record.can_edit);
+  const disabled = readonly || busy;
+  return <>
+    <Link className="back-link" to="/informe-trimestral/guardados"><ArrowLeft size={17} />Informes guardados</Link>
+    <div className="page-heading"><div><p className="eyebrow">DP-RG.02</p><h1>Informe Trimestral</h1></div><span className="status">{record ? 'Borrador' : 'Nuevo'}</span></div>
+    <Link className="back-link" to="/informe-trimestral/entregas">Entregas y revisiones</Link>
+    {record && <p className="informe-record-meta">Guardado por {record.owner_name} · {record.department_name}{readonly ? ' · Solo lectura' : ''}</p>}
+    <form onSubmit={save} className="pat-editor">
+      <div className="sheet-scroll" role="region" aria-label="Hoja del informe trimestral" tabIndex="0"><section className="pat-sheet">
+        <SheetHeader />
+        <fieldset className="informe-fields" disabled={disabled}>
+          <GeneralFields report={report} department={record?.department_name || user.department_name || ''} onChange={changeField} />
+          <PatSyncStatus state={patState} quarter={report.quarter} year={report.year} onRefresh={() => refresh()} onPlan={refresh} />
+          {report.actions.map((action, index) => (
+            <ActionBlock key={action.key} action={action} index={index} report={report} references={references}
+              onChange={changeAction} onRemove={removeAction} />
+          ))}
+          {!readonly && <button type="button" className="informe-add" disabled={busy || report.actions.length >= 50} onClick={addAction}><Plus size={17} />Agregar acción que no estaba en el PAT</button>}
+          <SignatureFields report={report} onChange={changeField} />
+        </fieldset>
+      </section></div>
+      <PendingList issues={pendingIssues(report)} />
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="editor-footer pat-save"><span role="status" className={saved ? 'saved' : 'muted'}>{saved ? <><Check size={16} />Guardado</> : dirty ? 'Cambios sin guardar' : record ? `Versión ${record.version}` : 'Nuevo borrador'}</span>
+        {conflict && <button type="button" onClick={() => { if (window.confirm('Se descartarán los cambios de esta pantalla. ¿Recargar el informe del servidor?')) setRetry(retry + 1); }}><RefreshCw size={17} />Recargar versión</button>}
+        {!readonly && <button className="primary" disabled={busy || conflict || (!dirty && !!record)}><Save size={17} />{busy ? 'Guardando...' : 'Guardar informe'}</button>}
+        <Link to="/informe-trimestral/entregas" title="Los envíos se preparan desde Entregas"><Send size={17} />Preparar envío institucional</Link>
+        <button type="button" onClick={exportPdf} disabled={busy}><Download size={17} />Descargar PDF</button>
       </div>
-
-      <section>
-        <h2>1. Periodo</h2>
-
-        <label>
-          Año
-        <input
-          type="number"
-          min="2000"
-          value={anio}
-          onChange={(e) => setAnio(e.target.value)}
-       />
-        </label>
-
-        <label>
-          Trimestre
-         <select
-           value={trimestre}
-           onChange={(e) => setTrimestre(e.target.value)}
-         >
-            <option value="">Selecciona un trimestre</option>
-            <option value="1">Primer trimestre</option>
-            <option value="2">Segundo trimestre</option>
-            <option value="3">Tercer trimestre</option>
-            <option value="4">Cuarto trimestre</option>
-          </select>
-        </label>
-
-        <label>
-          Área
-          <input type="text" placeholder="Nombre del área" />
-        </label>
-
-        <label>
-          Responsable
-          <input type="text" placeholder="Nombre del responsable" />
-        </label>
-      </section>
-            <section>
-        <h2>2. Planeación</h2>
-
-        <label>
-          Eje estratégico PIDE
-          <input type="text" placeholder="Eje estratégico" />
-        </label>
-
-        <label>
-          Categoría CACEI
-          <input type="text" placeholder="Categoría CACEI" />
-        </label>
-
-        <label>
-          Ámbito / indicador / criterio SEAES
-          <input type="text" placeholder="Ámbito, indicador o criterio" />
-        </label>
-
-        <label>
-          Número de acción
-          <input type="text" placeholder="Número de acción" />
-        </label>
-
-        <label>
-          Acción especificada en el PAT
-          <textarea placeholder="Describe la acción especificada en el PAT" />
-        </label>
-      </section>
-            <section>
-        <h2>3. Avance</h2>
-
-        <label>
-          Actividades realizadas
-          <textarea placeholder="Describe las actividades realizadas" />
-        </label>
-
-        <label>
-          Porcentaje de avance
-         <input
-           type="number"
-           min="0"
-           max="100"
-           step="1"
-           placeholder="0 - 100"
-            onChange={(e) => {
-              const input = e.target;
-              if (input.value !== '') {
-               input.value = Math.min(100, Math.max(0, Number(input.value)));
-              }
-           }}
-         />
-        </label>
-
-        <label>
-          Resultados obtenidos
-          <textarea placeholder="Describe los resultados obtenidos" />
-        </label>
-
-        <label>
-          Impacto de la actividad
-          <textarea placeholder="Describe el impacto de la actividad" />
-        </label>
-      </section>
-            <section>
-        <h2>4. Información cuantitativa</h2>
-
-        <h3>Beneficiarios</h3>
-
-        <label>
-          Estudiantes
-         <input type="number" min="0" step="1" placeholder="0" />
-        </label>
-
-        <label>
-          Docentes
-          <input type="number" min="0" step="1" placeholder="0" />
-        </label>
-
-        <label>
-          Personal administrativo
-          <input type="number" min="0" placeholder="0" />
-        </label>
-
-        <label>
-          Público en general
-          <input type="number" min="0" step="1" placeholder="0" />
-        </label>
-
-        <label>
-          Visitas
-          <input type="number" min="0" step="1" placeholder="0" />
-        </label>
-
-        <label>
-          Personas atendidas
-          <input type="number" min="0" step="1" placeholder="0" />
-        </label>
-
-        <label>
-          Otros datos estadísticos
-          <textarea placeholder="Indica otros datos cuantitativos relevantes" />
-        </label>
-      </section>
-            <section>
-        <h2>5. Actividad destacada</h2>
-
-        <p>
-       ¿La actividad es destacada o relevante a nivel estatal?
-       </p>
-
-      <label>
-        <input
-          type="radio"
-          name="destacada"
-         value="si"
-         checked={actividadDestacada === 'si'}
-         onChange={() => setActividadDestacada('si')}
-      />
-      Sí
-      </label>
-
-      <label>
-       <input
-         type="radio"
-         name="destacada"
-         value="no"
-         checked={actividadDestacada === 'no'}
-         onChange={() => setActividadDestacada('no')}
-      />
-      No
-   </label>
-
-    {actividadDestacada === 'si' && (
-      <label>
-        Descripción de relevancia
-       <textarea
-      placeholder="Describe por qué la actividad es relevante a nivel estatal"
-      />
-     </label>
-    )}
-      </section>
-            <section>
-        <h2>6. Fecha</h2>
-
-       <label>
-          Fecha de realización
-        <input
-          type="date"
-          min={
-          trimestre
-          ? `${anio}-${String((Number(trimestre) - 1) * 3 + 1).padStart(2, '0')}-01`
-        : undefined
-     }
-      max={
-      trimestre
-        ? new Date(Number(anio), Number(trimestre) * 3, 0)
-            .toISOString()
-            .slice(0, 10)
-        : undefined
-         }
-       />
-      </label>
-      </section>
-            <section>
-        <h2>7. Evidencias</h2>
-
-        <label>
-          Fotografías representativas (máximo 2)
-          <input
-            type="file"
-            accept="image/*"
-            multiple
-           onChange={(e) => {
-             if (e.target.files.length > 2) {
-               alert('Solo puedes seleccionar un máximo de 2 fotografías.');
-               e.target.value = '';
-             }
-          }}
-       />
-        </label>
-
-        <label>
-          Documentos de soporte
-          <input
-            type="file"
-            accept=".pdf,.doc,.docx"
-            multiple
-          />
-        </label>
-
-        <p>
-          Se pueden adjuntar documentos como convenios, diplomas,
-          reportes u otros documentos que respalden la actividad.
-        </p>
-      </section>
-            <section>
-        <h2>8. Revisión</h2>
-
-        <p>
-          Revisa la información antes de guardar o enviar el informe.
-        </p>
-
-        
-      <button type="button" onClick={guardarBorrador} disabled={guardando}>
-        {guardando ? 'Guardando...' : 'Guardar borrador'}
-        </button>
-
-      <button type="button" onClick={enviarInforme}>
-       Enviar informe
-      </button>
-      </section>
-    </div>
-  );
+    </form>
+  </>;
 }
