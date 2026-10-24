@@ -39,11 +39,13 @@ volcado sobre una base con datos sin un plan de combinacion previo.
 ## Proyecto frontend
 
 Root Directory: `frontend`; Vite construye `dist`. `vercel.json` reescribe
-`/api/*`, `/admin/*` y `/static/*` al backend solo bajo el host publico
-`sgoe-frontend.vercel.app` y sirve `index.html` para las rutas de React.
+`/api/*`, `/admin/*` y `/static/*` al backend y sirve `index.html` para las
+rutas de React. Este proyecto tiene `Ignored Build Step` en `Only build
+production` y `Vercel Authentication` para previews. Mantener ambos controles:
+las reescrituras estaticas tambien apuntarian al backend desde una preview.
 Actualizar ambos dominios en `vercel.json` al cambiar los nombres de proyecto.
 No configurar `VITE_BACKEND_TARGET` para produccion: solo afecta al servidor de
-desarrollo. Las previews no deben consumir la API ni la base de produccion.
+desarrollo. No usar las previews para editar datos de produccion.
 
 ## Verificacion antes de uso real
 

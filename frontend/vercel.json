@@ -3,18 +3,15 @@
   "rewrites": [
     {
       "source": "/api/:path*",
-      "destination": "https://sgoe-backend.vercel.app/api/:path*",
-      "has": [{ "type": "host", "value": "sgoe-frontend.vercel.app" }]
+      "destination": "https://sgoe-backend.vercel.app/api/:path*"
     },
     {
       "source": "/admin/:path*",
-      "destination": "https://sgoe-backend.vercel.app/admin/:path*",
-      "has": [{ "type": "host", "value": "sgoe-frontend.vercel.app" }]
+      "destination": "https://sgoe-backend.vercel.app/admin/:path*"
     },
     {
       "source": "/static/:path*",
-      "destination": "https://sgoe-backend.vercel.app/static/:path*",
-      "has": [{ "type": "host", "value": "sgoe-frontend.vercel.app" }]
+      "destination": "https://sgoe-backend.vercel.app/static/:path*"
     },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
