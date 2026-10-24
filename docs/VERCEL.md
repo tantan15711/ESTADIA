@@ -38,12 +38,12 @@ volcado sobre una base con datos sin un plan de combinacion previo.
 
 ## Proyecto frontend
 
-Root Directory: `frontend`; Vite construye `dist`. Definir `BACKEND_ORIGIN` como
-el origen HTTPS del backend, sin ruta ni slash final. `vercel.mjs` reescribe
-`/api/*`, `/admin/*` y `/static/*` al backend y sirve `index.html` para las rutas
-de React. No configurar `VITE_BACKEND_TARGET` para produccion: solo afecta al
-servidor de desarrollo. Configurar un `BACKEND_ORIGIN` distinto por entorno; no
-permitir que previews consuman la API ni la base de produccion.
+Root Directory: `frontend`; Vite construye `dist`. `vercel.json` reescribe
+`/api/*`, `/admin/*` y `/static/*` al backend solo bajo el host publico
+`sgoe-frontend.vercel.app` y sirve `index.html` para las rutas de React.
+Actualizar ambos dominios en `vercel.json` al cambiar los nombres de proyecto.
+No configurar `VITE_BACKEND_TARGET` para produccion: solo afecta al servidor de
+desarrollo. Las previews no deben consumir la API ni la base de produccion.
 
 ## Verificacion antes de uso real
 

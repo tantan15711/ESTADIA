@@ -1,0 +1,21 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
+    {
+      "source": "/api/:path*",
+      "destination": "https://sgoe-backend.vercel.app/api/:path*",
+      "has": [{ "type": "host", "value": "sgoe-frontend.vercel.app" }]
+    },
+    {
+      "source": "/admin/:path*",
+      "destination": "https://sgoe-backend.vercel.app/admin/:path*",
+      "has": [{ "type": "host", "value": "sgoe-frontend.vercel.app" }]
+    },
+    {
+      "source": "/static/:path*",
+      "destination": "https://sgoe-backend.vercel.app/static/:path*",
+      "has": [{ "type": "host", "value": "sgoe-frontend.vercel.app" }]
+    },
+    { "source": "/(.*)", "destination": "/index.html" }
+  ]
+}
