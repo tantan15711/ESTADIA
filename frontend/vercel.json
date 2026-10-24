@@ -2,16 +2,16 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "rewrites": [
     {
-      "source": "/api/:path*",
-      "destination": "https://sgoe-backend.vercel.app/api/:path*"
+      "source": "^/api/(.*)$",
+      "destination": "https://sgoe-backend.vercel.app/api/$1"
     },
     {
-      "source": "/admin/:path*",
-      "destination": "https://sgoe-backend.vercel.app/admin/:path*"
+      "source": "^/admin/(.*)$",
+      "destination": "https://sgoe-backend.vercel.app/admin/$1"
     },
     {
-      "source": "/static/:path*",
-      "destination": "https://sgoe-backend.vercel.app/static/:path*"
+      "source": "^/static/(.*)$",
+      "destination": "https://sgoe-backend.vercel.app/static/$1"
     },
     { "source": "/(.*)", "destination": "/index.html" }
   ]
