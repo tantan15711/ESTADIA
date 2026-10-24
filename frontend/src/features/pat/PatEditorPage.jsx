@@ -1,8 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link, useBlocker, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Plus, Save, Send, Check, RotateCcw, RefreshCw, Download } from 'lucide-react';
+import { Link, useBlocker, useLocation, useNavigate, useParams } from 'react-router-dom';
+import { ArrowLeft, Plus, Save, Send, Check, RotateCcw, RefreshCw, Download, Undo2 } from 'lucide-react';
 import { patApi } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
+import { canCaptureDocuments } from '../../auth/permissions';
+import { controlApi } from '../seguimiento/api';
+import { visibleReviewIssues } from '../seguimiento/reviewIssues';
 import { SheetHeader, GeneralFields, ActionTable, NameFields } from './PatSheet';
 import PatEvaluation from './PatEvaluation';
 import { newAction, newPlan, fromServer, toPayload, wordCount } from './model';
@@ -16,6 +19,8 @@ import './sheet.css';
  */
 export default function PatEditorPage() {
   const { id } = useParams();
+  const location = useLocation();
+  const reviewId = new URLSearchParams(location.search).get('review');
   const navigate = useNavigate();
   const { user, setHasUnsavedChanges } = useAuth();
   const [draft, setDraft] = useState(() => newPlan(user));
@@ -33,13 +38,19 @@ export default function PatEditorPage() {
   const [sending, setSending] = useState(false);
   const [submitted, setSubmitted] = useState(false);
   const [conflict, setConflict] = useState(false);
+  const [reviewItem, setReviewItem] = useState(null);
+  const [reviewLoadError, setReviewLoadError] = useState('');
+  const [reviewNote, setReviewNote] = useState('');
+  const [reviewNotes, setReviewNotes] = useState({});
+  const [reviewDirty, setReviewDirty] = useState(false);
+  const [reviewBusy, setReviewBusy] = useState(false);
   const saveLock = useRef(false);
-  const blocker = useBlocker(() => (dirty || evaluationDirty) && !saveLock.current);
+  const blocker = useBlocker(() => (dirty || evaluationDirty || reviewDirty) && !saveLock.current);
 
   useEffect(() => {
-    setHasUnsavedChanges(dirty || evaluationDirty);
+    setHasUnsavedChanges(dirty || evaluationDirty || reviewDirty);
     return () => setHasUnsavedChanges(false);
-  }, [dirty, evaluationDirty, setHasUnsavedChanges]);
+  }, [dirty, evaluationDirty, reviewDirty, setHasUnsavedChanges]);
   useEffect(() => {
     if (blocker.state === 'blocked') {
       if (window.confirm('Hay cambios sin guardar en el PAT. ¿Salir?')) blocker.proceed();
@@ -47,10 +58,10 @@ export default function PatEditorPage() {
     }
   }, [blocker]);
   useEffect(() => {
-    const warn = (event) => { if (dirty || evaluationDirty) { event.preventDefault(); event.returnValue = ''; } };
+    const warn = (event) => { if (dirty || evaluationDirty || reviewDirty) { event.preventDefault(); event.returnValue = ''; } };
     window.addEventListener('beforeunload', warn);
     return () => window.removeEventListener('beforeunload', warn);
-  }, [dirty, evaluationDirty]);
+  }, [dirty, evaluationDirty, reviewDirty]);
   useEffect(() => {
     let active = true;
     setLoading(true); setLoadError(''); setError(''); setConflict(false); setSaved(false); setSubmitted(false);
@@ -60,6 +71,20 @@ export default function PatEditorPage() {
     }).catch((e) => { if (active) setLoadError(e.message); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [id, retry, user]);
+
+  useEffect(() => {
+    if (!reviewId || !record || String(record.id) !== id) return;
+    let active = true;
+    setReviewItem(null); setReviewLoadError(''); setReviewNote(''); setReviewNotes({}); setReviewDirty(false);
+    controlApi.load().then((data) => {
+      if (!active) return;
+      const item = data.obligations.find((entry) => String(entry.id) === reviewId && entry.kind === 'pat'
+        && entry.plan === record.id && entry.can_review);
+      if (!item) throw new Error('Esta entrega ya no está disponible para tu revisión.');
+      setReviewItem(item);
+    }).catch((e) => { if (active) setReviewLoadError(e.message); });
+    return () => { active = false; };
+  }, [id, reviewId, record?.id, retry]);
 
   function change(field, value) {
     setDraft((current) => ({ ...current, [field]: value })); setDirty(true); setSaved(false);
@@ -117,28 +142,50 @@ export default function PatEditorPage() {
     } catch (e) { setError(e.message); setConflict(e.status === 409); }
     finally { saveLock.current = false; setBusy(false); setSending(false); }
   }
+  const markedReviewNotes = Object.entries(reviewNotes).filter(([, comment]) => comment.trim())
+    .map(([target_id, comment]) => ({ target_id, comment: comment.trim() }));
+  const controlHref = canCaptureDocuments(user) ? `/seguimiento?delivery=${reviewId}` : `/?delivery=${reviewId}`;
+  async function reviewTransition(action) {
+    if (!reviewItem || reviewBusy) return;
+    setReviewBusy(true); setError('');
+    try {
+      await controlApi.transition(reviewItem.id, { version: reviewItem.version, action,
+        note: reviewNote.trim(), issues: action === 'return' ? markedReviewNotes : [] });
+      saveLock.current = true;
+      setReviewDirty(false);
+      navigate(controlHref);
+    } catch (e) { setError(e.message); }
+    finally { setReviewBusy(false); }
+  }
   if (loading) return <p role="status">Cargando PAT...</p>;
   if (loadError) return <><p className="error" role="alert">{loadError}</p><button onClick={() => setRetry(retry + 1)}><RefreshCw size={17} />Reintentar</button><Link className="back-link" to="/">Volver a PAT</Link></>;
   const readonly = Boolean(record && !record.can_edit);
   const disabled = readonly || busy;
   const active = draft.actions.filter((a) => a.is_active);
   const archived = draft.actions.filter((a) => !a.is_active);
-  const reviewIssues = Object.fromEntries((record?.review_feedback?.issues || []).map((issue) => [issue.target_id, issue.comment]));
+  const reviewIssues = Object.fromEntries(visibleReviewIssues(reviewItem, user, record?.review_feedback?.issues)
+    .map((issue) => [issue.target_id, issue.comment]));
   const evaluationYear = Number(draft.year) >= 2000 && Number(draft.year) <= 2100 ? Number(draft.year) : '';
   const printedDepartment = draft.department_text || record?.department_name || user.department_text || user.department_name || 'Sin departamento definido';
   return <>
-    <Link className="back-link" to="/pat"><ArrowLeft size={17} />PAT</Link>
+    <Link className="back-link" to={reviewId ? controlHref : '/pat'}><ArrowLeft size={17} />{reviewId ? 'Volver a entregas' : 'PAT'}</Link>
     <div className="page-heading"><div><p className="eyebrow">DP-RG.01</p><h1>Programa Anual de Trabajo</h1></div><span className="status">{record?.workflow_state || 'Borrador'}</span></div>
-    <Link className="back-link" to="/seguimiento">Entregas y revisión institucional</Link>
+    {!reviewId && <Link className="back-link" to="/seguimiento">Entregas y revisión institucional</Link>}
+    {reviewLoadError && <p className="error" role="alert">{reviewLoadError}</p>}
     <form onSubmit={save} className="pat-editor">
       <div className="sheet-scroll" role="region" aria-label="Hoja de planeación del PAT" tabIndex="0"><section className="pat-sheet">
         <SheetHeader /><h2 className="sheet-title">PROGRAMA ANUAL DE TRABAJO POR ÁREA: PIDE Y CATEGORÍAS CACEI / SEAES.</h2>
         <GeneralFields draft={draft} department={printedDepartment} onChange={change} disabled={disabled} />
         {record?.review_feedback && <p className="error">Devolución de {record.review_feedback.actor}: {record.review_feedback.note || 'Revisa las acciones señaladas.'}</p>}
-        <ActionTable actions={active} references={references} progress={record?.evaluation_progress} disabled={disabled} reviewIssues={reviewIssues} onChange={changeAction} onArchive={(action) => changeAction(action.key, { ...action, is_active: false })} />
+        <ActionTable actions={active} references={references} progress={record?.evaluation_progress} disabled={disabled} reviewIssues={reviewIssues} reviewable={Boolean(reviewItem)} reviewNotes={reviewNotes} reviewBusy={reviewBusy} onReviewNoteChange={(actionId, value) => { setReviewNotes((current) => ({ ...current, [actionId]: value })); setReviewDirty(true); }} onChange={changeAction} onArchive={(action) => changeAction(action.key, { ...action, is_active: false })} />
         <p className="sheet-notes">N/E: No especificado en el PIDE / CACEI / SEAES<br />N/A: No aplica.</p>
         <NameFields draft={draft} onChange={change} disabled={disabled} />
       </section></div>
+      {reviewItem && <section className="pat-review-controls" aria-label="Decisión sobre el PAT">
+        <label>Observación o motivo general<textarea maxLength={3000} value={reviewNote} disabled={reviewBusy} onChange={(e) => { setReviewNote(e.target.value); setReviewDirty(true); }} /></label>
+        <div className="control-actions">{reviewItem.can_approve && <button type="button" className="primary" disabled={reviewBusy || markedReviewNotes.length > 0} onClick={() => reviewTransition('approve')}><Check size={17} />{reviewItem.state === 'boss' ? 'Dar visto bueno' : 'Aceptar entrega'}</button>}
+          <button type="button" disabled={reviewBusy || (!reviewNote.trim() && !markedReviewNotes.length)} onClick={() => reviewTransition('return')}><Undo2 size={17} />Devolver para corregir</button></div>
+      </section>}
       <div className="pat-section-heading">{!readonly && <button type="button" disabled={busy || draft.actions.length >= 200} onClick={() => change('actions', [...draft.actions, newAction()])}><Plus size={17} />Agregar acción</button>}</div>
         {!!archived.length && <details className="pat-archived"><summary>Acciones archivadas ({archived.length})</summary>{archived.map((action) =>
           <div key={action.key}><span>{action.number ? `Acción ${action.number}` : 'Acción nueva'}: {action.description || 'Sin descripción'}</span>{!readonly && <button type="button" className="icon-button" title="Restaurar acción" aria-label="Restaurar acción" disabled={busy} onClick={() => changeAction(action.key, { ...action, is_active: true })}><RotateCcw size={17} /></button>}</div>)}</details>}

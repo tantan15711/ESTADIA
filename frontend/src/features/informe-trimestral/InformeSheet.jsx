@@ -1,5 +1,5 @@
 import { RefreshCw, Trash2 } from 'lucide-react';
-import { QUARTERS, compliance, isPatAction, quarterRange } from './model';
+import { QUARTERS, compliance, isPatAction, monthYearLabel, quarterRange } from './model';
 
 /** Hoja del registro DP-RG.02. Reutiliza las clases sheet-* de ../pat/sheet.css. */
 export function SheetHeader() {
@@ -14,18 +14,18 @@ function YesNo({ label, name, value, onChange, locked = false }) {
   </span>;
 }
 
-export function GeneralFields({ report, department, onChange }) {
+export function GeneralFields({ report, department }) {
   return <>
     <div className="informe-quarters" role="radiogroup" aria-label="Trimestre">
       <span>Trimestre (marcar con una X):</span>
       {QUARTERS.map((q) => <label key={q.value}>
-        <input type="radio" name="quarter" value={q.value} checked={report.quarter === q.value} onChange={() => onChange('quarter', q.value)} />
+        <input type="radio" name="quarter" value={q.value} checked={report.quarter === q.value} disabled />
         <strong>{q.label}</strong> ({q.months})
       </label>)}
     </div>
     <fieldset className="sheet-general"><legend className="sr-only">Datos generales</legend><div>
-      <label htmlFor="inf-area">Área de trabajo:</label><input id="inf-area" value={report.work_area} maxLength={150} onChange={(e) => onChange('work_area', e.target.value)} />
-      <label htmlFor="inf-month">Mes y año:</label><input id="inf-month" type="month" min={`${report.year}-01`} max={`${report.year}-12`} value={report.month_year} onChange={(e) => onChange('month_year', e.target.value)} />
+      <label htmlFor="inf-area">Área de trabajo:</label><input id="inf-area" value={report.work_area} readOnly aria-readonly="true" />
+      <label htmlFor="inf-month">Mes y año:</label><input id="inf-month" value={monthYearLabel(report.month_year)} readOnly aria-readonly="true" />
     </div><div>
       <label htmlFor="inf-year">Año del informe:</label><input id="inf-year" value={report.year} readOnly aria-readonly="true" />
       <label htmlFor="inf-department">Área/Departamento:</label><input id="inf-department" value={department} placeholder="Se asigna al guardar" readOnly />
@@ -123,18 +123,18 @@ export function ActionBlock({ action, index, report, references = [], reviewIssu
 }
 
 export function SignatureFields({ report, onChange }) {
-  const input = (key, label, type = 'text') => <label className="informe-sign">{label}<input type={type} maxLength={150} value={report[key]} onChange={(e) => onChange(key, e.target.value)} /></label>;
+  const input = (key, label, type = 'text', locked = false) => <label className="informe-sign">{label}<input type={type} maxLength={150} value={report[key] || ''} readOnly={locked} aria-readonly={locked} placeholder={locked ? 'Campo no definido' : undefined} onChange={locked ? undefined : (e) => onChange(key, e.target.value)} /></label>;
   return <div className="informe-signatures">
-    {input('prepared_by', 'Elaboró')}
-    {input('report_date', 'Tapachula, Chiapas, a', 'date')}
-    {input('approved_by', 'Vo.Bo.')}
-    {input('received_date', 'Fecha de recepción', 'date')}
+    {input('prepared_by', 'Elaboró', 'text', true)}
+    {input('report_date', 'Tapachula, Chiapas, a', 'date', true)}
+    {input('approved_by', 'Vo.Bo.', 'text', true)}
+    {input('received_date', 'Fecha de recepción', 'date', true)}
   </div>;
 }
 
 /** Lo que falta para poder enviar el informe; guardar un borrador incompleto sí se permite. */
 export function PendingList({ issues }) {
-  if (!issues.length) return <p className="informe-pending is-ready" role="status">Informe completo: ya puedes descargarlo o prepararlo para envío.</p>;
+  if (!issues.length) return null;
   return <details className="informe-pending" open>
     <summary>Pendientes antes de enviar ({issues.length})</summary>
     <ul>{issues.map((issue) => <li key={issue}>{issue}</li>)}</ul>

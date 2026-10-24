@@ -51,6 +51,9 @@ El inicio presenta un panel para crear PAT, abrir Informe Trimestral y continuar
 
 Documentacion de campos, API, codigo y pendientes: [PAT](docs/PAT.md). Indice general: [docs](docs/README.md).
 
+Para publicar frontend y backend en Vercel conservando PostgreSQL local, seguir
+[la guia de despliegue](docs/VERCEL.md); no subir la base ni secretos a GitHub.
+
 ## Cuenta de desarrollo
 
 No hay contrasenas fijas en el repositorio. Para crear un trabajador local:

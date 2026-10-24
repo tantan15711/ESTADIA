@@ -5,7 +5,6 @@ los usuarios deben entregar todos los formatos. Todos los cambios de flujo usan
 version y bloqueos en PostgreSQL; la interfaz no es una frontera de seguridad.
 """
 import json
-from datetime import date
 from decimal import Decimal
 from django.core.serializers.json import DjangoJSONEncoder
 from django.core.exceptions import ValidationError as ModelValidationError
@@ -128,8 +127,8 @@ def log_event(actor, action, item=None, note='', extra=None):
         'version': item.version, 'state': item.state, 'plan': item.plan_id,
         'entries': item.entries, 'submitted_at': item.submitted_at, 'late': item.late,
     } if item else {})
-    WorkflowEvent.objects.create(actor=actor, obligation=item, action=action, note=note,
-                                 snapshot=json.loads(json.dumps(snapshot, cls=DjangoJSONEncoder)))
+    return WorkflowEvent.objects.create(actor=actor, obligation=item, action=action, note=note,
+                                        snapshot=json.loads(json.dumps(snapshot, cls=DjangoJSONEncoder)))
 
 
 def validate_report(item, plan, entries):
@@ -258,8 +257,13 @@ def transition(item, user, action, note, issues=None):
             content.is_valid(raise_exception=True)
             validate_report(item, item.plan, content.validated_data)
         now = timezone.now()
-        activity_late = any(e.get('performed_on') and (timezone.localdate() - date.fromisoformat(e['performed_on'])).days > item.window.report_max_days for e in item.entries)
-        item.late = item.late or now > deadline(item) or activity_late
+        if item.window.kind == 'report':
+            # El informe conserva la puntualidad del primer envio; una prorroga
+            # permite entregar despues del cierre, pero no lo vuelve puntual.
+            if not item.submitted_at:
+                item.late = now > item.window.closes_at
+        else:
+            item.late = item.late or now > item.window.closes_at
         item.submitted_at = now
         item.state = 'boss'
         item.review_index = 0
@@ -320,4 +324,14 @@ def transition(item, user, action, note, issues=None):
         # Preserve the exact DP-RG.02 received; a returned draft can change later.
         extra['record'] = {'id': str(item.source_record_id), 'version': item.source_record.version,
                            'data': item.source_record.data}
-    log_event(user, action, item, note, extra)
+    event = log_event(user, action, item, note, extra)
+    if item.window.kind == 'report' and item.source_record_id and (
+            action == 'approve' and item.state == 'accepted' or action == 'reopen'):
+        from forms_app.models import AuditEvent, Record
+        record = Record.objects.select_for_update().get(pk=item.source_record_id)
+        received_date = timezone.localdate(event.created_at).isoformat() if item.state == 'accepted' else ''
+        if record.data.get('received_date') != received_date:
+            record.data = {**record.data, 'received_date': received_date}
+            record.version += 1
+            record.save(update_fields=['data', 'version', 'updated_at'])
+            AuditEvent.objects.create(record=record, actor=user, action='updated', version=record.version)

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { summarizeReports } from './summary.js';
+import { summarizeReports, deliveryTotals } from './summary.js';
 
 const people = [
   { id: 1, username: 'ana', role: 'trabajador', department_name: 'Finanzas' },
@@ -56,4 +56,23 @@ test('una exención no cuenta como incumplimiento ni como entrega esperada', () 
   assert.equal(person.assigned, 1);
   assert.equal(person.not_sent, 0);
   assert.equal(person.submission_percentage, 100);
+});
+
+test('el director cuenta solo entregas de subordinados directos, sin la suya', () => {
+  const rows = [
+    row(1, { owner: 10, supervisor: 20, state: 'accepted', submitted_at: '2026-04-01T12:00:00Z' }),
+    row(2, { owner: 20, supervisor: 30, state: 'accepted', submitted_at: '2026-04-01T12:00:00Z' }),
+    row(3, { owner: 40, supervisor: 30, state: 'draft' }),
+  ];
+  assert.deepEqual(deliveryTotals(rows, { id: 20, role: 'director', is_superuser: false }), {
+    expected: 1, exempt: 0, accepted: 1, reviewing: 0, overdue: 0, late: 0,
+  });
+  assert.equal(deliveryTotals(rows, { id: 30, role: 'jefe_superior' }).expected, 2);
+});
+
+test('planeación y auxiliar con monitoreo ven todo; trabajador ve sus entregas', () => {
+  const rows = [row(1, { owner: 10, supervisor: 20 }), row(2, { owner: 20, supervisor: 30 })];
+  assert.equal(deliveryTotals(rows, { id: 30, role: 'superadmin', is_superuser: true }).expected, 2);
+  assert.equal(deliveryTotals(rows, { id: 31, role: 'auxiliar', planning_access: true }).expected, 2);
+  assert.equal(deliveryTotals(rows.slice(0, 1), { id: 10, role: 'trabajador' }).expected, 1);
 });

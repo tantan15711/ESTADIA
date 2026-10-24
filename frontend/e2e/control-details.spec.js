@@ -108,6 +108,40 @@ test('Planeación dictamina el cumplimiento anual sin inferirlo del porcentaje',
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
 });
 
+test('cumplimiento anual filtra rol y persona, también en el resumen', async ({ page }, testInfo) => {
+  const data = await mock(page);
+  const year = new Date().getFullYear();
+  data.people.push({ id: 3, username: 'director-prueba', first_name: 'Luis', last_name: 'Director', role: 'director' });
+  data.action_metrics.push(
+    { action: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa', owner_id: 1, owner_role: 'trabajador', owner: 'ana-prueba', owner_name: 'Ana Prueba', department: 'Administración', year, description: 'Acción de Ana 1', unit: 'Eventos', planned: '2', realized: '2', percentage: 100, assessment: { fulfilled: true, stale: false, reason: 'Cumplida', actor: 'titular', updated_at: new Date().toISOString() } },
+    { action: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', owner_id: 1, owner_role: 'trabajador', owner: 'ana-prueba', owner_name: 'Ana Prueba', department: 'Administración', year, description: 'Acción de Ana 2', unit: 'Eventos', planned: '2', realized: '0', percentage: 0, assessment: null },
+    { action: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc', owner_id: 2, owner_role: 'trabajador', owner: 'bea-prueba', owner_name: 'Beatriz Prueba', department: 'Biblioteca', year, description: 'Acción de Beatriz', unit: 'Eventos', planned: '1', realized: '0', percentage: 0, assessment: null },
+    { action: 'dddddddd-dddd-4ddd-8ddd-dddddddddddd', owner: 'director-prueba', department: 'Vinculación', year, description: 'Acción del director', unit: 'Eventos', planned: '1', realized: '0', percentage: 0, assessment: null },
+  );
+  await page.reload();
+  const section = page.locator('[aria-labelledby="annual-actions-title"]');
+  await expect(section).toContainText('1 de 4');
+  await section.getByRole('combobox', { name: 'Perfil a mostrar' }).selectOption('trabajador');
+  await expect(section).toContainText('1 de 3');
+  await expect(section.getByRole('row')).toHaveCount(4);
+  const person = section.getByRole('combobox', { name: 'Selecciona trabajador' });
+  await expect(person.getByRole('option')).toHaveCount(3);
+  await person.selectOption('1');
+  await expect(section).toContainText('1 de 2');
+  await expect(section.getByRole('row')).toHaveCount(3);
+  await section.getByRole('button', { name: 'Revisar' }).click();
+  await expect(section.getByRole('heading', { name: /Dictamen:/ })).toBeVisible();
+  await section.getByRole('combobox', { name: 'Perfil a mostrar' }).selectOption('director');
+  await expect(section.getByRole('heading', { name: /Dictamen:/ })).toHaveCount(0);
+  await expect(section).toContainText('0 de 1');
+  await expect(section.getByRole('row')).toHaveCount(2);
+  await expect(section.getByRole('combobox', { name: 'Selecciona director' }).getByRole('option')).toHaveCount(2);
+  await expect(section.getByRole('option', { name: 'Luis Director (director-prueba)' })).toBeAttached();
+  await expect(section.getByText('Acción de Ana 1')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBeTruthy();
+  await section.screenshot({ path: testInfo.outputPath('cumplimiento-director-filtrado.png') });
+});
+
 test('interruptor individual guarda motivo y versión, luego permite rehabilitar', async ({ page }, testInfo) => {
   const data = await mock(page);
   const requests = [];
@@ -141,13 +175,13 @@ test('interruptor individual guarda motivo y versión, luego permite rehabilitar
 
 test('el titular habilita entregas para un grupo sin elegir jefes por formulario', async ({ page }, testInfo) => {
   const data = await mock(page);
-  Object.assign(data.people[1], { department: 'area-fixture', immediate_supervisor: 20, immediate_supervisor_name: 'Director de prueba' });
-  Object.assign(data.people[2], { department: 'area-fixture', immediate_supervisor: null });
+  Object.assign(data.people[1], { department: 'area-fixture', immediate_supervisor: 20, immediate_supervisor_name: 'Director de prueba', can_assign: true });
+  Object.assign(data.people[2], { department: 'area-fixture', immediate_supervisor: null, can_assign: false });
   data.people.push({ id: 3, username: 'carlos-prueba', first_name: 'Carlos', last_name: 'Prueba',
     role: 'trabajador', role_label: 'Trabajador', department: 'area-fixture', department_name: 'Administración',
-    immediate_supervisor: 20, immediate_supervisor_name: 'Director de prueba' });
+    immediate_supervisor: 20, immediate_supervisor_name: 'Director de prueba', can_assign: true });
   data.people.push({ id: 20, username: 'jefe-prueba', role: 'director', role_label: 'Director',
-    department: 'area-fixture', department_name: 'Administración' });
+     department: 'area-fixture', department_name: 'Administración', can_assign: false });
   data.windows[0].version = 1;
   data.windows.push({ id: 2, kind: 'pat', year: data.windows[0].year, quarter: 0, version: 1, label: 'PAT de prueba' });
   await page.reload();
@@ -186,6 +220,24 @@ test('el titular habilita entregas para un grupo sin elegir jefes por formulario
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
 });
 
+test('un director con jefe superior válido aparece disponible para entregar PAT', async ({ page }) => {
+  const data = await mock(page);
+  data.people.push({ id: 30, username: 'director-prueba', first_name: 'Luis', last_name: 'Prueba',
+    role: 'director', role_label: 'Director', department: 'area-dependiente', department_name: 'Área dependiente',
+    immediate_supervisor: 31, immediate_supervisor_name: 'Jefe superior de prueba', can_assign: true });
+  data.people.push({ id: 31, username: 'superior-prueba', role: 'jefe_superior',
+    department: 'area-superior', department_name: 'Área superior', can_assign: false });
+  data.windows.push({ id: 2, kind: 'pat', year: data.windows[0].year, quarter: 0, version: 1, label: 'PAT de prueba' });
+  await page.reload();
+  await page.getByRole('tab', { name: 'Calendario', exact: true }).click();
+  const assignment = page.locator('form').filter({ has: page.getByRole('heading', { name: 'Habilitar entregas' }) });
+  await assignment.getByRole('combobox', { name: 'Periodo', exact: true }).selectOption('2');
+  const director = assignment.getByRole('checkbox', { name: /Luis Prueba/ });
+  await expect(director).toBeEnabled();
+  await director.check();
+  await expect(assignment.getByRole('button', { name: /Habilitar periodo de entrega del PAT \(1\)/ })).toBeEnabled();
+});
+
 test('el titular asigna un grupo desde Usuarios y ve el jefe actualizado', async ({ page }) => {
   const data = await mock(page);
   data.people.push({ id: 20, username: 'Secretaría Académica', first_name: 'Liz', last_name: 'Alvarado',
@@ -214,11 +266,10 @@ test('el titular asigna un grupo desde Usuarios y ve el jefe actualizado', async
   await expect(page.getByRole('checkbox', { name: /Wendy Marroquín/ })).toBeChecked();
 });
 
-test('el formulario trimestral abre la bandeja real de entregas', async ({ page }) => {
+test('Planeación abre la bandeja trimestral sin formulario de captura', async ({ page }) => {
   await mock(page);
   await page.goto('/informe-trimestral');
-  await page.getByRole('link', { name: 'Entregas y revisiones' }).click();
-  await expect(page).toHaveURL(/\/informe-trimestral\/entregas$/);
   await expect(page.getByRole('heading', { name: 'Informe Trimestral', exact: true })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Entregas', exact: true })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Nuevo informe' })).toHaveCount(0);
 });

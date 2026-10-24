@@ -43,10 +43,14 @@ async function mockReports(page, canEdit = true) {
   return writes;
 }
 
-test('los informes guardados se listan, recuperan y actualizan sin perder datos previos', async ({ page }) => {
+test('los informes guardados se listan, recuperan y actualizan sin perder datos previos', async ({ page }, testInfo) => {
   const writes = await mockReports(page);
   await page.goto('/informe-trimestral/guardados');
-  await expect(page.getByRole('heading', { name: 'Informes guardados' })).toBeVisible();
+  await expect(page).toHaveURL(/\/informe-trimestral$/);
+  await expect(page.getByRole('heading', { name: 'Informes trimestrales' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Nuevo informe' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+  await page.screenshot({ path: testInfo.outputPath('informes-listado.png'), fullPage: true });
   await page.getByRole('link', { name: 'Informe de Servicios Escolares' }).click();
   await expect(page).toHaveURL(new RegExp(`/informe-trimestral/${id}$`));
   await expect(page.locator('#inf-year')).toHaveValue('2026');
@@ -76,6 +80,9 @@ test('un informe ajeno autorizado puede consultarse sin editarlo', async ({ page
 test('informe nuevo muestra el año institucional sin permitir cambios', async ({ page }) => {
   await mockReports(page);
   await page.goto('/informe-trimestral');
+  await expect(page.getByRole('heading', { name: 'Informes trimestrales' })).toBeVisible();
+  await page.getByRole('link', { name: 'Nuevo informe' }).click();
+  await expect(page).toHaveURL(/\/informe-trimestral\/nuevo$/);
   const currentYear = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Mexico_City', year: 'numeric' }).format(new Date());
   await expect(page.locator('#inf-year')).toHaveValue(currentYear);
   await expect(page.locator('#inf-year')).toHaveAttribute('readonly', '');

@@ -41,3 +41,17 @@ export function summarizeReports(obligations, people, { year = '', quarter = '',
     timely_percentage: percent(p.on_time, p.assigned),
   })).sort((a, b) => a.name.localeCompare(b.name, 'es-MX') || a.id - b.id);
 }
+
+export function deliveryTotals(rows, user) {
+  const monitoring = user.is_superuser || (user.role === 'auxiliar' && user.planning_access);
+  const supervised = !monitoring && ['director', 'jefe_superior'].includes(user.role);
+  const scope = supervised ? rows.filter((row) => row.supervisor === user.id && row.owner !== user.id) : rows;
+  return {
+    expected: scope.filter((row) => row.state !== 'exempt').length,
+    exempt: scope.filter((row) => row.state === 'exempt').length,
+    accepted: scope.filter((row) => row.state === 'accepted').length,
+    reviewing: scope.filter((row) => ['boss', 'planning'].includes(row.state)).length,
+    overdue: scope.filter((row) => row.overdue).length,
+    late: scope.filter((row) => row.late).length,
+  };
+}

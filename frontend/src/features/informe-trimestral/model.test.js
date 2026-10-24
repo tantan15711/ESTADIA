@@ -1,6 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { actionsFromPat, mergeActions, newAction, pendingIssues, toPayload } from './model.js';
+import { actionsFromPat, mergeActions, monthYearLabel, newAction, newReport, pendingIssues, toPayload } from './model.js';
+import { institutionalDate } from '../pat/model.js';
+
+test('la cabecera y firmas nuevas vienen del perfil y la fecha institucional', () => {
+  const report = newReport({ first_name: 'Ana', last_name: 'Pérez', department_name: 'Biblioteca', immediate_supervisor_name: 'Luis Torres' });
+  assert.equal(report.prepared_by, 'Ana Pérez');
+  assert.equal(report.approved_by, 'Luis Torres');
+  assert.equal(report.report_date, institutionalDate());
+  assert.equal(report.work_area, 'Biblioteca');
+  assert.equal(report.month_year, report.report_date.slice(0, 7));
+  assert.equal(report.quarter, String(Math.floor((Number(report.report_date.slice(5, 7)) - 1) / 3) + 1));
+});
+
+test('sin nombre de jefe configurado el informe señala el dato faltante', () => {
+  const report = newReport({ first_name: 'Ana', last_name: 'Pérez' });
+  assert.match(pendingIssues(report).join(' '), /jefe inmediato no configurado/);
+});
+
+test('mes y año se muestran con inicial mayúscula', () => {
+  assert.equal(monthYearLabel('2026-10'), 'Octubre de 2026');
+  assert.equal(monthYearLabel(''), '');
+});
 
 test('las acciones conservan su identificador al guardar y sincronizar el PAT', () => {
   const first = newAction();
@@ -17,7 +38,7 @@ test('las acciones conservan su identificador al guardar y sincronizar el PAT', 
 });
 
 test('antes de preparar exige fecha y causa cuando corresponde', () => {
-  const report = { quarter: '1', work_area: 'Área', actions: [{ ...newAction(), in_pat: 'no',
+  const report = { quarter: '1', pat_plan_id: 'pat', work_area: 'Área', prepared_by: 'Ana', report_date: '2026-04-01', approved_by: 'Luis', actions: [{ ...newAction(), in_pat: 'no',
     pat_action: 'Extra', unit: 'Eventos', description: 'Resultado', done: '2', planned: '0', done_date: '', shortfall_reason: '' }] };
   assert.match(pendingIssues(report).join(' '), /fecha de realización/);
   report.actions[0].done = '0';
@@ -27,7 +48,7 @@ test('antes de preparar exige fecha y causa cuando corresponde', () => {
 });
 
 test('evidencia solo por Drive y fecha dentro del trimestre', () => {
-  const report = { year: '2026', quarter: '1', work_area: 'Área', actions: [{ ...newAction(), in_pat: 'no',
+  const report = { year: '2026', quarter: '1', pat_plan_id: 'pat', work_area: 'Área', prepared_by: 'Ana', report_date: '2026-04-01', approved_by: 'Luis', actions: [{ ...newAction(), in_pat: 'no',
     pat_action: 'Extra', unit: 'Eventos', description: 'Resultado', done: '2', done_date: '2026-04-01',
     evidence_url: 'https://example.org/foto' }] };
   assert.match(pendingIssues(report).join(' '), /fecha debe corresponder/);

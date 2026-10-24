@@ -33,6 +33,5 @@
 .informe-pat-status.is-error { border-color: #a22432; color: #a22432; }
 .informe-pat-status label { display: flex; flex-direction: column; gap: 4px; margin: 0; font-weight: 700; }
 .informe-pending { margin: 0 0 16px; padding: 10px 14px; border: 1px solid #c58a1b; background: #fff8e8; font-size: 14px; }
-.informe-pending.is-ready { border-color: #4f8a6a; background: #eef7f1; }
 .informe-pending summary { cursor: pointer; font-weight: 700; }
 .informe-pending ul { margin: 8px 0 0; padding-left: 20px; }

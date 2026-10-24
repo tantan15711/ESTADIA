@@ -10,9 +10,9 @@ class WindowInput(StrictInputMixin, serializers.ModelSerializer):
 
     class Meta:
         model = ReportingWindow
-        fields = ['id', 'version', 'kind', 'year', 'quarter', 'opens_at', 'closes_at', 'evaluation_date', 'report_max_days', 'enabled', 'evaluation_open']
+        fields = ['id', 'version', 'kind', 'year', 'quarter', 'opens_at', 'closes_at', 'evaluation_date', 'enabled', 'evaluation_open']
         validators = []
-        extra_kwargs = {key: {'required': True} for key in ['kind', 'year', 'quarter', 'opens_at', 'closes_at', 'evaluation_date', 'report_max_days', 'enabled']}
+        extra_kwargs = {key: {'required': True} for key in ['kind', 'year', 'quarter', 'opens_at', 'closes_at', 'enabled']}
 
     def validate(self, data):
         if not 2000 <= data['year'] <= 2100:
@@ -21,8 +21,11 @@ class WindowInput(StrictInputMixin, serializers.ModelSerializer):
             raise serializers.ValidationError('PAT usa periodo 0; informes, trimestres 1 a 4.')
         if data['opens_at'] >= data['closes_at']:
             raise serializers.ValidationError('El cierre debe ser posterior a la apertura.')
-        if data['report_max_days'] < 1:
-            raise serializers.ValidationError('El plazo por actividad debe ser al menos un día.')
+        if data['kind'] == 'pat':
+            if not data.get('evaluation_date'):
+                raise serializers.ValidationError({'evaluation_date': 'Indica la fecha de evaluación del PAT.'})
+        else:
+            data['evaluation_date'] = None
         if data.get('evaluation_open') and data['kind'] != 'pat':
             raise serializers.ValidationError('La evaluación anual solo se habilita en un periodo PAT.')
         return data

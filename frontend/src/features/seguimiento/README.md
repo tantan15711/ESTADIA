@@ -7,12 +7,16 @@ mantienen Entregas como apartado independiente. Quienes no capturan usan la mism
 vista en /pat y /informe-trimestral, filtrada por tipo de entrega. Ambas muestran
 Entregas, Documentos guardados y Prórrogas. Los documentos guardados se consultan
 por la API propia de cada formato, incluso si aún no tienen entrega asignada.
+En /seguimiento, Entregas reúne PAT e Informes Trimestrales asignados y permite
+filtrarlos por formato. Sin periodos y asignaciones de Planeación, la bandeja
+permanece vacía; los borradores no equivalen a entregas solicitadas.
 
 | Archivo | Responsabilidad |
 | --- | --- |
 | ControlPage.jsx | Datos, filtros, secciones y seleccion de entrega |
 | SavedDocumentsPanel.jsx | Archivo paginado del formato seleccionado |
 | ReportSummary.jsx | Grafica accesible y tabla de informes por persona |
+| ActionAssessmentPanel.jsx | Acciones anuales de PAT aceptados, filtrables por rol y persona |
 | summary.js | Conteos puros, filtros y porcentajes sin duplicar reenvios |
 | summary.test.js | Denominadores, ausencia de asignaciones e identidad por ID |
 | PeoplePanel.jsx | Permiso individual de envio con motivo y version |
@@ -29,10 +33,12 @@ Reglas, formulas, contratos y limites: [Control de Planeacion](../../../../docs/
 No confundir avance de actividades con porcentaje de informes enviados.
 
 El jefe puede devolver con un motivo general o con observaciones sobre acciones
-concretas del PAT y renglones del informe. Las marcas quedan en el evento de
-devolución y se muestran al responsable y en el historial. El auxiliar con
-**Monitoreo de Planeación** puede devolver o aceptar la entrega final cuando
-ya llegó a Planeación. La tabla distingue «Aceptado por Auxiliar de Planeación» de
+concretas del PAT (debajo de cada acción en la hoja de revisión) y renglones del
+informe. Las marcas quedan en el evento de devolución y se muestran al
+responsable mientras corrige y al revisor que las pidió hasta su visto bueno.
+Los revisores posteriores reciben la hoja limpia; el historial las conserva.
+El auxiliar con **Monitoreo de Planeación** puede devolver o aceptar la entrega
+final cuando ya llegó a Planeación. La tabla distingue «Aceptado por Auxiliar de Planeación» de
 «Aceptado por Titular de Planeación»; el evento conserva actor y hora exactos. Los
 informes asignados se presentan en orden trimestral dentro del mismo ejercicio;
 uno anterior sin enviar o en corrección bloquea el envío del posterior.

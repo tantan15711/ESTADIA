@@ -74,7 +74,7 @@ def accepted_realized(action):
 def window_data(window):
     return {'id': window.id, 'label': str(window), 'kind': window.kind, 'year': window.year,
             'quarter': window.quarter, 'opens_at': window.opens_at, 'closes_at': window.closes_at,
-            'evaluation_date': window.evaluation_date, 'report_max_days': window.report_max_days,
+            'evaluation_date': window.evaluation_date,
             'enabled': window.enabled, 'evaluation_open': window.evaluation_open, 'version': window.version}
 
 
@@ -139,7 +139,18 @@ class ControlViewSet(viewsets.ViewSet):
         ids = [o.id for o in obligations]
         windows = ReportingWindow.objects.all() if monitoring(user) else ReportingWindow.objects.filter(obligations__id__in=ids).distinct()
         people = get_user_model().objects.filter(is_active=True) if monitoring(user) else get_user_model().objects.filter(pk=user.pk)
-        people = people.select_related('department', 'immediate_supervisor')
+        people = list(people.select_related('department', 'immediate_supervisor'))
+        people_data = UserSerializer(people, many=True).data
+        if user.is_superuser:
+            for person, person_data in zip(people, people_data):
+                can_assign = (not person.is_superuser and person.role in {'trabajador', 'director'}
+                              and bool(person.department_id and person.immediate_supervisor_id))
+                if can_assign:
+                    try:
+                        reviewer_chain(person)
+                    except (ModelValidationError, ValidationError):
+                        can_assign = False
+                person_data['can_assign'] = can_assign
         plans = AnnualPlan.objects.filter(owner=user).prefetch_related('actions__schedule')
         accepted_plan_ids = set(Obligation.objects.filter(owner=user, window__kind='pat', state='accepted').values_list('plan_id', flat=True))
         plan_choices = [{'id': p.id, 'year': p.year, 'version': p.version, 'name': p.responsible_name,
@@ -182,7 +193,9 @@ class ControlViewSet(viewsets.ViewSet):
                 realized = totals.get((str(item.plan_id), str(a.id)), Decimal('0'))
                 percent = (realized / a.planned_quantity * 100).quantize(Decimal('.01')) if a.planned_quantity else None
                 assessment = getattr(a, 'assessment', None)
-                action_metrics.append({'action': a.id, 'owner': item.owner.username, 'department': item.department.name,
+                action_metrics.append({'action': a.id, 'owner': item.owner.username, 'owner_id': item.owner_id,
+                                       'owner_name': item.owner.get_full_name() or item.owner.username,
+                                       'owner_role': item.owner.role, 'department': item.department.name,
                                        'year': item.window.year, 'description': a.description, 'unit': a.unit,
                                        'planned': a.planned_quantity, 'realized': realized, 'percentage': percent,
                                        'assessment': None if assessment is None else {
@@ -192,7 +205,7 @@ class ControlViewSet(viewsets.ViewSet):
                                            'stale': assessment.reviewed_realized != realized},
                                        'can_assess': user.is_superuser})
         return Response({'windows': [window_data(w) for w in windows], 'obligations': [item_data(o, user) for o in obligations],
-                         'people': UserSerializer(people, many=True).data, 'plans': plan_choices,
+                         'people': people_data, 'plans': plan_choices,
                          'assignments': assignments,
                          'extensions': extensions, 'government': government, 'action_metrics': action_metrics,
                          'blocked': bool(overdue(user)) and not user.is_superuser})
@@ -439,6 +452,12 @@ class ControlViewSet(viewsets.ViewSet):
             raise ValidationError('El informe pertenece a otra área de adscripción.')
         if item.submitted_at and item.source_record_id != record.pk:
             raise ValidationError('La entrega ya fue enviada desde otro registro. Conserva su origen para corregirla.')
+        missing_signatures = [label for key, label in [
+            ('prepared_by', 'nombre de quien elaboró'), ('report_date', 'fecha de elaboración'),
+            ('approved_by', 'nombre del jefe inmediato')] if not record.data.get(key)]
+        if missing_signatures:
+            raise ValidationError('No se puede preparar el informe: falta ' + ', '.join(missing_signatures) +
+                                  '. Pide al Titular de Planeación que configure el perfil y vuelve a guardar.')
         if not record.data.get('pat_plan_id'):
             raise ValidationError('Selecciona y guarda el PAT de origen en el informe.')
         plan = get_object_or_404(AnnualPlan.objects.select_for_update(), pk=record.data['pat_plan_id'],

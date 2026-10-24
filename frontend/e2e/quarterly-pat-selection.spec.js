@@ -1,7 +1,9 @@
 import { expect, test } from '@playwright/test';
 
 test('el informe espera la elección del PAT propio y mantiene fijo el año', async ({ page }) => {
-  const year = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Mexico_City', year: 'numeric' }).format(new Date()));
+  const today = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Mexico_City', year: 'numeric', month: 'numeric' }).formatToParts(new Date());
+  const year = Number(today.find((part) => part.type === 'year').value);
+  const quarter = Math.floor((Number(today.find((part) => part.type === 'month').value) - 1) / 3) + 1;
   const first = '11111111-1111-4111-8111-111111111111';
   const latest = '22222222-2222-4222-8222-222222222222';
   const other = '33333333-3333-4333-8333-333333333333';
@@ -26,12 +28,13 @@ test('el informe espera la elección del PAT propio y mantiene fijo el año', as
   await page.route(/\/api\/v1\/annual-plans\/[0-9a-f-]+\/$/, (route) => {
     const id = route.request().url().split('/').at(-2);
     viewed.push(id);
-    return route.fulfill({ json: { id, year, actions: [{ id: action, number: 1, description: id === first ? 'Atención escolar' : 'Acción ajena', planned_quantity: '10', months: [1], is_active: true }] } });
+    return route.fulfill({ json: { id, year, actions: [{ id: action, number: 1, description: id === first ? 'Atención escolar' : 'Acción ajena', planned_quantity: '10', months: [quarter * 3 - 2], is_active: true }] } });
   });
-  await page.goto('/informe-trimestral');
+  await page.goto('/informe-trimestral/nuevo');
   await expect(page.getByLabel('Año del informe:')).toHaveValue(String(year));
   await expect(page.getByLabel('Año del informe:')).toHaveAttribute('readonly', '');
-  await page.getByRole('radio', { name: /1 \(Ene-Mzo\)/ }).check();
+  await expect(page.locator('input[name="quarter"]:checked')).toHaveValue(String(quarter));
+  await expect(page.locator('input[name="quarter"]:checked')).toBeDisabled();
   await expect(page.getByLabel('PAT de este informe')).toBeVisible();
   await expect(page.getByLabel('PAT de este informe')).toHaveValue('');
   await expect(page.getByText(/No se cargarán acciones hasta que lo confirmes/)).toBeVisible();
@@ -64,7 +67,7 @@ test('un informe guardado conserva su ejercicio y señala un PAT antiguo equivoc
   await expect(page.getByLabel('PAT de este informe')).toHaveValue('');
 });
 
-test('preparar envío copia el borrador guardado a su entrega asignada', async ({ page }) => {
+test('enviar informe confirma, prepara y entrega al jefe sin redirigir', async ({ page }) => {
   const year = Number(new Intl.DateTimeFormat('en-US', { timeZone: 'America/Mexico_City', year: 'numeric' }).format(new Date()));
   const reportId = '55555555-5555-4555-8555-555555555555';
   const planId = '77777777-7777-4777-8777-777777777777';
@@ -74,12 +77,16 @@ test('preparar envío copia el borrador guardado a su entrega asignada', async (
   const delivery = { id: 9, owner: 1, kind: 'report', year, quarter: 1, version: 2, state: 'draft',
     entries: [], history: [], submissions: [], can_edit: true, can_submit: true };
   let payload;
+  let transition;
+  let submitted = false;
   await page.route('**/api/v1/auth/me/', (route) => route.fulfill({ json: user }));
   await page.route('**/api/v1/auth/csrf/', (route) => route.fulfill({ json: { csrf_token: 'fixture-only' } }));
   await page.route('**/api/v1/alignments/', (route) => route.fulfill({ json: [] }));
   await page.route(`**/api/v1/records/${reportId}/`, (route) => route.fulfill({ json: {
-    id: reportId, form: 'informe-trimestral', year, period: 1, version: 3, can_edit: true,
-    data: { pat_plan_id: planId, work_area: 'Servicios Escolares', actions: [{ entry_id: entryId,
+    id: reportId, owner: 1, form: 'informe-trimestral', year, period: 1, version: 3, can_edit: !submitted,
+    workflow_state: submitted ? 'Revisión del jefe' : 'Borrador',
+    data: { pat_plan_id: planId, work_area: 'Servicios Escolares',
+      prepared_by: 'Wendy Marroquín', report_date: `${year}-04-01`, approved_by: 'Luis Torres', actions: [{ entry_id: entryId,
       in_pat: 'si', pat_action_id: actionId, pat_action: 'Atención escolar', number: '1',
       unit: 'Eventos', planned: '2', done: '1', done_date: `${year}-02-10`,
       description: 'Se atendió a estudiantes', highlight: 'no' }] },
@@ -91,10 +98,25 @@ test('preparar envío copia el borrador guardado a su entrega asignada', async (
     windows: [], plans: [], government: [], action_metrics: [], extensions: [], blocked: false } }));
   await page.route(`**/api/v1/control/prepare-record/${reportId}/`, (route) => {
     payload = route.request().postDataJSON();
-    return route.fulfill({ json: { ...delivery, entries: [{ id: entryId, description: 'Atención escolar' }], source_record: reportId } });
+    return route.fulfill({ json: { ...delivery, version: 3, entries: [{ id: entryId, description: 'Atención escolar' }], source_record: reportId } });
+  });
+  await page.route('**/api/v1/control/transitions/9/', (route) => {
+    transition = route.request().postDataJSON();
+    submitted = true;
+    return route.fulfill({ json: { ...delivery, state: 'supervisor_review', state_label: 'Revisión del jefe', version: 4 } });
   });
   await page.goto(`/informe-trimestral/${reportId}`);
-  await page.getByRole('button', { name: 'Preparar envío institucional' }).click();
-  await expect(page).toHaveURL(/\/informe-trimestral\/entregas\?delivery=9$/);
+  const send = page.getByRole('button', { name: 'Enviar al jefe inmediato' });
+  await expect(send).toBeEnabled();
+  page.once('dialog', (dialog) => dialog.dismiss());
+  await send.click();
+  expect(payload).toBeUndefined();
+  page.once('dialog', (dialog) => dialog.accept());
+  await send.click();
+  await expect(page.getByText('Informe enviado al jefe inmediato.', { exact: true })).toBeVisible();
+  await expect(page.getByText('Revisión del jefe', { exact: true })).toBeVisible();
+  await expect(send).toHaveCount(0);
+  await expect(page).toHaveURL(new RegExp(`/informe-trimestral/${reportId}$`));
   expect(payload).toEqual({ record_version: 3, obligation_version: 2 });
+  expect(transition).toEqual({ version: 3, action: 'submit' });
 });

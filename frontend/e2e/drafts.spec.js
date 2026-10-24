@@ -15,13 +15,13 @@ test('session, persistent draft, filtering and logout', async ({ page }, testInf
   await page.screenshot({ path: testInfo.outputPath('formatos.png'), fullPage: true });
   await page.getByRole('link', { name: 'Abrir Informe Trimestral', exact: true }).click();
   await expect(page).toHaveURL(/\/informe-trimestral$/);
-  await expect(page.getByRole('heading', { name: 'Informe Trimestral', exact: true })).toBeVisible();
-  await expect(page.locator('main form')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Informes trimestrales' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Nuevo informe' })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('tab', { name: 'Entregas', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Informes trimestrales' })).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('informe-pendiente.png'), fullPage: true });
   await page.goto('/formatos/informe-trimestral/nuevo');
-  await expect(page).toHaveURL(/\/informe-trimestral$/);
+  await expect(page).toHaveURL(/\/informe-trimestral\/nuevo$/);
   await page.getByRole('navigation').getByRole('link', { name: 'Inicio', exact: true }).click();
   await expect(page.getByRole('link', { name: 'Capacitacion para el Trabajo Anual' })).toHaveCount(0);
   // Regresion del editor historico, fuera del catalogo vigente.

@@ -9,6 +9,13 @@ export function institutionalYear(date = new Date()) {
   }).format(date));
 }
 
+export function institutionalDate(date = new Date()) {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Mexico_City', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).formatToParts(date).map(({ type, value }) => [type, value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
+}
+
 /** Los IDs temporales son exclusivamente de React; nunca se envian como UUID de BD. */
 export function newAction() {
   return { key: `new-${crypto.randomUUID()}`, description: '', unit: '', planned_quantity: '',

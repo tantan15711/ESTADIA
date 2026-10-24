@@ -34,6 +34,9 @@ test('el jefe superior llega a revisiones y no puede abrir capturas', async ({ p
   await expect(page.getByRole('heading', { name: 'Informe Trimestral' })).toBeVisible();
   await expect(page.getByRole('tab', { name: 'Documentos guardados' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Guardar informe' })).toHaveCount(0);
+  await page.goto('/informe-trimestral/nuevo');
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByRole('heading', { name: 'Mis entregas y revisiones' })).toBeVisible();
   await page.goto('/formatos');
   await expect(page).toHaveURL(/\/$/);
 });
@@ -71,6 +74,8 @@ for (const user of [
     await expect(page).toHaveURL(/\/informe-trimestral\?tab=documents$/);
     await expect(page.getByRole('tab', { name: 'Documentos guardados', selected: true })).toBeVisible();
     await expect(page.getByRole('link', { name: 'Nuevo informe' })).toHaveCount(0);
+    await page.goto('/informe-trimestral/nuevo');
+    await expect(page).toHaveURL(/\/$/);
     await page.goto('/pat/nuevo');
     await expect(page).toHaveURL(/\/$/);
     await page.goto('/informe-trimestral');

@@ -14,9 +14,10 @@ test('titular de Planeación ve panel institucional y secciones operativas', asy
   await page.screenshot({ path: testInfo.outputPath('titular-planeacion.png'), fullPage: true });
   await page.getByRole('tab', { name: 'Calendario', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Guardar periodo', exact: true })).toBeVisible();
+  await expect(page.getByLabel('Fecha de evaluación del PAT', { exact: true })).toBeVisible();
   await page.getByRole('combobox', { name: 'Formato', exact: true }).selectOption('report');
   await page.getByRole('combobox', { name: 'Trimestre', exact: true }).selectOption('4');
-  await expect(page.getByLabel('Fecha de evaluación', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Fecha de evaluación del PAT', { exact: true })).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('calendario.png'), fullPage: true });
   for (const name of ['Cumplimiento', 'Gobierno', 'Prórrogas', 'Usuarios']) {
     await page.getByRole('tab', { name, exact: true }).click();

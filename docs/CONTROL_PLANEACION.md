@@ -17,8 +17,9 @@ pero no gestionar cuentas, permisos de envio ni dictamenes de cumplimiento o gob
    **Departamento** como dato institucional que aparecerá en los formularios.
    En Usuarios, seleccionar un director y guardar el grupo de trabajadores de
    su área. El jefe predeterminado se aplica a entregas futuras.
-2. Configurar los periodos en Calendario: apertura, cierre, evaluacion y plazo
-   entre realizacion de actividad y reporte. T4 permite elegir corte de diciembre.
+2. Configurar los periodos en Calendario: apertura y cierre para ambos formatos.
+   Solo el PAT pide fecha de evaluación anual; los informes trimestrales no la
+   usan. T4 permite elegir corte de diciembre.
 3. Guardar el periodo no asigna entregas. En Calendario > Habilitar entregas,
    elegir el periodo y marcar uno, varios o todos los trabajadores y directores
    elegibles. El servidor valida todo el grupo y crea las entregas en una sola
@@ -144,8 +145,15 @@ PAT no se mezcla con el conteo de informes trimestrales.
 El denominador incluye todas las asignaciones del filtro, aunque un plazo futuro
 aun no haya vencido. Pendientes vencidos es otro conteo, calculado con plazo y
 prorrogas. Una devolucion sigue contando como enviada, pero no como aceptada.
-La marca de retraso se conserva cuando algun envio fue tardio por plazo o por
-antiguedad de la actividad; reabrir el calendario no borra esa evidencia.
+La marca de retraso compara el primer envio con el cierre original del periodo.
+Una prorroga permite enviar despues del cierre, pero la entrega queda tardia.
+Una correccion posterior no vuelve tardia una entrega recibida a tiempo; la
+antiguedad de las actividades no modifica la puntualidad del informe.
+
+En la bandeja de Entregas, los indicadores de director y jefe superior cuentan
+solo las obligaciones de sus subordinados directos, sin la entrega propia.
+Planeacion y auxiliares con monitoreo ven los indicadores del sistema completo.
+La tabla conserva los documentos propios para poder consultarlos y atenderlos.
 
 La grafica HTML tiene escala fija 0-100, etiquetas numericas, accesibilidad meter
 y tabla equivalente. No calcula un promedio ponderado de metas institucionales.

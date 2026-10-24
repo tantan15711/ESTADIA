@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 import autoTable from 'jspdf-autotable';
-import { QUARTERS, compliance } from './model.js';
+import { MONTHS_ES, QUARTERS, compliance, monthYearLabel } from './model.js';
 
 /**
  * PDF del registro DP-RG.02 Rev.02, replicando la hoja del Word: encabezado y pie por página,
@@ -23,7 +23,6 @@ const PAD_X = 4;
 const PAD_Y = 3;
 const CHUNK_LINES = 6;
 const BLOCK_MIN_ROOM = 400;
-const MONTHS_ES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const tw = (twips) => twips / 20;
 const sum = (list) => list.reduce((a, b) => a + b, 0);
 
@@ -31,12 +30,6 @@ const mark = (value, expected) => (value === expected ? 'X' : '');
 const longDate = (iso) => {
   const [y, m, d] = (iso || '').split('-');
   return y && m && d ? `${Number(d)} de ${MONTHS_ES[Number(m) - 1]} de ${y}` : '';
-};
-const monthYear = (value) => {
-  const [y, m] = (value || '').split('-');
-  if (!y || !m) return value || '';
-  const name = MONTHS_ES[Number(m) - 1];
-  return `${name[0].toUpperCase()}${name.slice(1)} ${y}`;
 };
 const cell = (content, styles = {}, props = {}) => ({ content: content ?? '', ...props, styles });
 const label = (content, fill, props = {}, styles = {}) => cell(content, { fillColor: fill, fontStyle: 'bold', halign: 'center', ...styles }, props);
@@ -165,7 +158,7 @@ export function buildInformeTrimestralPdf(report, assets = {}) {
     const w2 = [1772, 1244, 1590, 1750, 1310, 1981].map(tw);
     table([
       [label('Área Trabajo:', G3, {}, { minCellHeight: 24 }), cell(workArea, {}, { colSpan: 3 }),
-        label('Mes y año:', G3, {}, { halign: 'right' }), cell(monthYear(month), { halign: 'center' })],
+        label('Mes y año:', G3, {}, { halign: 'right' }), cell(monthYearLabel(month), { halign: 'center' })],
       [label('PIDE', G3, {}, { minCellHeight: 20 }), cell(a.pide_code || a.pide), label('CACEI', G3), cell(a.cacei_code || a.cacei),
         label('SEAES', G3, {}, { halign: 'right' }), cell(a.seaes_code || a.seaes)],
     ], w2, 67.65);

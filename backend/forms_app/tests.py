@@ -4,10 +4,11 @@ from django.core.management import call_command
 from django.test import TestCase
 from django.utils import timezone
 from datetime import timedelta
+from importlib import import_module
 from rest_framework.test import APIClient
 from accounts.models import Department, User
 from planning.models import AnnualPlan
-from oversight.models import Obligation, ObligationReviewStep, ReportingWindow
+from oversight.models import Obligation, ObligationReviewStep, ReportingWindow, WorkflowEvent
 from .models import AuditEvent, FormDefinition, Record
 
 
@@ -90,11 +91,126 @@ class DraftTests(TestCase):
         self.assertEqual(saved.department, self.department)
         self.assertEqual(saved.department_text, 'Departamento de prueba')
         self.assertEqual(response.data['department_text'], 'Departamento de prueba')
-        self.assertEqual(saved.data['area_trabajo'], 'Planeación')
+        self.assertEqual(saved.data['area_trabajo'], self.department.name)
+        self.assertEqual(saved.data['work_area'], self.department.name)
+        self.assertEqual(saved.data['month_year'], timezone.localdate(saved.created_at).strftime('%Y-%m'))
         self.assertEqual(AuditEvent.objects.filter(record=saved, action='created').count(), 1)
         another_session = APIClient()
         another_session.force_authenticate(self.owner)
         self.assertEqual(another_session.get(f'/api/v1/records/{saved.pk}/').data['data'], saved.data)
+
+    def test_quarterly_signatures_come_from_profile_and_creation_date(self):
+        self.owner.first_name, self.owner.last_name = 'Ana', 'Pérez'
+        self.owner.immediate_supervisor = self.director
+        self.owner.save(update_fields=['first_name', 'last_name', 'immediate_supervisor'])
+        self.director.first_name, self.director.last_name = 'Luis', 'Torres'
+        self.director.save(update_fields=['first_name', 'last_name'])
+        forged = {'prepared_by': 'Otra persona', 'report_date': '2323-02-11',
+                  'approved_by': 'Jefe inventado', 'received_date': '2026-04-15',
+                  'area_trabajo': 'Área inventada', 'work_area': 'Otra área', 'month_year': '2323-02'}
+        response = self.client.post('/api/v1/records/', self.payload(data=forged), format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        record = Record.objects.get(pk=response.data['id'])
+        self.assertEqual(record.data['prepared_by'], 'Ana Pérez')
+        self.assertEqual(record.data['approved_by'], 'Luis Torres')
+        self.assertEqual(record.data['report_date'], timezone.localdate(record.created_at).isoformat())
+        self.assertEqual(record.data['received_date'], '')
+        self.assertEqual(record.data['work_area'], self.department.name)
+        self.assertEqual(record.data['area_trabajo'], self.department.name)
+        self.assertEqual(record.data['month_year'], timezone.localdate(record.created_at).strftime('%Y-%m'))
+        changed = self.client.patch(f'/api/v1/records/{record.pk}/',
+            {'version': record.version, 'data': forged}, format='json')
+        self.assertEqual(changed.status_code, 200, changed.data)
+        self.assertEqual(changed.data['data']['prepared_by'], 'Ana Pérez')
+        self.assertEqual(changed.data['data']['approved_by'], 'Luis Torres')
+        self.assertEqual(changed.data['data']['report_date'], record.data['report_date'])
+        self.assertEqual(changed.data['data']['received_date'], '')
+        self.assertEqual(changed.data['data']['work_area'], self.department.name)
+        self.assertEqual(changed.data['data']['month_year'], record.data['month_year'])
+
+    def test_quarterly_signature_uses_assigned_immediate_supervisor(self):
+        self.owner.first_name = 'Ana'
+        self.owner.immediate_supervisor = self.director
+        self.owner.save(update_fields=['first_name', 'immediate_supervisor'])
+        assigned_boss = User.objects.create_user('assigned-boss', role='director', department=self.department,
+                                                  first_name='Beatriz', last_name='Soto')
+        now = timezone.now()
+        quarter = (timezone.localdate().month - 1) // 3 + 1
+        window = ReportingWindow.objects.create(kind='report', year=2026, quarter=quarter,
+            opens_at=now-timedelta(days=1), closes_at=now+timedelta(days=1))
+        Obligation.objects.create(window=window, owner=self.owner, department=self.department,
+                                  supervisor=assigned_boss)
+        response = self.client.post('/api/v1/records/', self.payload(), format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data['data']['approved_by'], 'Beatriz Soto')
+
+    def test_another_draft_cannot_inherit_accepted_report_reception_date(self):
+        now = timezone.now()
+        quarter = (timezone.localdate().month - 1) // 3 + 1
+        linked = Record.objects.create(title='Informe oficial', form_id='informe-trimestral',
+            owner=self.owner, department=self.department, year=2026, period=quarter,
+            schema_version=self.record.schema_version)
+        window = ReportingWindow.objects.create(kind='report', year=2026, quarter=quarter,
+            opens_at=now-timedelta(days=1), closes_at=now+timedelta(days=1))
+        delivery = Obligation.objects.create(window=window, owner=self.owner, department=self.department,
+            supervisor=self.director, source_record=linked, state='accepted')
+        WorkflowEvent.objects.create(obligation=delivery, actor=self.admin,
+            action='approve', snapshot={'state': 'accepted'})
+        response = self.client.post('/api/v1/records/', self.payload(period=quarter,
+            data={'received_date': '2323-02-11'}), format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data['data']['received_date'], '')
+
+    def test_signature_migration_repairs_existing_report_without_changing_reception(self):
+        self.owner.first_name, self.owner.last_name = 'Ana', 'Pérez'
+        self.owner.immediate_supervisor = self.director
+        self.owner.save(update_fields=['first_name', 'last_name', 'immediate_supervisor'])
+        self.director.first_name, self.director.last_name = 'Luis', 'Torres'
+        self.director.save(update_fields=['first_name', 'last_name'])
+        self.record.data = {'prepared_by': 'Nombre libre', 'report_date': '2323-02-11',
+                            'approved_by': 'Jefe libre', 'received_date': '2026-04-15'}
+        self.record.save(update_fields=['data'])
+        from django.apps import apps
+        migration = import_module('forms_app.migrations.0007_report_signature_fields')
+        migration.fill_report_signatures(apps, None)
+        self.record.refresh_from_db()
+        self.assertEqual(self.record.data['prepared_by'], 'Ana Pérez')
+        self.assertEqual(self.record.data['approved_by'], 'Luis Torres')
+        self.assertEqual(self.record.data['report_date'], timezone.localdate(self.record.created_at).isoformat())
+        self.assertEqual(self.record.data['received_date'], '2026-04-15')
+
+    def test_reception_migration_uses_final_approval_and_clears_unapproved_dates(self):
+        now = timezone.now()
+        window = ReportingWindow.objects.create(kind='report', year=2026, quarter=1,
+            opens_at=now-timedelta(days=2), closes_at=now+timedelta(days=2))
+        delivery = Obligation.objects.create(window=window, owner=self.owner, department=self.department,
+            supervisor=self.director, source_record=self.record, state='accepted')
+        approval = WorkflowEvent.objects.create(obligation=delivery, actor=self.admin,
+            action='approve', snapshot={'state': 'accepted'})
+        self.record.data = {'received_date': '2323-02-11'}
+        self.record.save(update_fields=['data'])
+        draft = Record.objects.create(title='Otro borrador', form_id='informe-trimestral',
+            owner=self.colleague, department=self.department, year=2026, period=1,
+            schema_version=self.record.schema_version, data={'received_date': '2323-02-11'})
+        migration = import_module('forms_app.migrations.0008_report_received_date')
+        from django.apps import apps
+        migration.sync_report_received_dates(apps, None)
+        self.record.refresh_from_db()
+        draft.refresh_from_db()
+        self.assertEqual(self.record.data['received_date'], timezone.localdate(approval.created_at).isoformat())
+        self.assertEqual(draft.data['received_date'], '')
+
+    def test_header_migration_replaces_manual_values_without_changing_report_period(self):
+        self.record.data = {'area_trabajo': 'Libre', 'work_area': 'Libre', 'month_year': '2027-12'}
+        self.record.save(update_fields=['data'])
+        migration = import_module('forms_app.migrations.0009_report_static_header')
+        from django.apps import apps
+        migration.fill_report_headers(apps, None)
+        self.record.refresh_from_db()
+        self.assertEqual(self.record.data['area_trabajo'], self.department.name)
+        self.assertEqual(self.record.data['work_area'], self.department.name)
+        self.assertEqual(self.record.data['month_year'], timezone.localdate(self.record.created_at).strftime('%Y-%m'))
+        self.assertEqual((self.record.year, self.record.period), (2026, 1))
 
     def test_ownership_and_workflow_cannot_be_forged(self):
         for field, value in [('owner', self.colleague.pk), ('department', str(self.other_department.pk)),
@@ -207,7 +323,7 @@ class DraftTests(TestCase):
             self.assertEqual(self.client.post('/api/v1/records/', self.payload(**extra), format='json').status_code, 400)
 
     def test_rejects_unknown_or_invalid_payload_fields(self):
-        for payload in [{'firma': 'image'}, ['not an object'], {'area_trabajo': 7}, {'observaciones': 'x' * 5001}]:
+        for payload in [{'firma': 'image'}, ['not an object'], {'observaciones': 'x' * 5001}]:
             self.assertEqual(self.client.post('/api/v1/records/', self.payload(data=payload), format='json').status_code, 400)
 
     def test_partial_data_is_valid_for_drafts(self):
@@ -217,8 +333,17 @@ class DraftTests(TestCase):
         response = self.client.patch(self.url, {'year': 2027, 'version': 1}, format='json')
         self.assertEqual(response.status_code, 400)
         self.assertEqual(Record.objects.get(pk=self.record.pk).year, 2026)
+        self.assertEqual(self.client.patch(self.url, {'period': 2, 'version': 1}, format='json').status_code, 400)
         response = self.client.post('/api/v1/records/', self.payload(data={'month_year': '2027-01'}), format='json')
-        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data['data']['month_year'], timezone.localdate().strftime('%Y-%m'))
+        self.assertEqual(response.data['period'], (timezone.localdate().month - 1) // 3 + 1)
+
+    def test_new_report_period_and_year_cannot_be_forged(self):
+        response = self.client.post('/api/v1/records/', self.payload(year=2025, period=1), format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data['year'], timezone.localdate().year)
+        self.assertEqual(response.data['period'], (timezone.localdate().month - 1) // 3 + 1)
 
     def test_quarterly_pat_must_match_owner_area_and_year(self):
         own = AnnualPlan.objects.create(owner=self.owner, department=self.department, year=2026)

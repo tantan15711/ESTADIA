@@ -30,11 +30,12 @@ export default function App() {
       <Route path="pat/guardados" element={canCapture ? <PatListPage /> : <Navigate to="/pat?tab=documents" replace />} />
       <Route path="pat/nuevo" element={canCapture ? <PatEditorPage /> : <Navigate to="/" replace />} />
       <Route path="pat/:id" element={<PatEditorPage />} />
-      <Route path="informe-trimestral" element={canCapture ? <QuarterlyReportPage /> : <ControlPage kind="report" />} />
-      <Route path="informe-trimestral/guardados" element={canCapture ? <QuarterlyReportListPage /> : <Navigate to="/informe-trimestral?tab=documents" replace />} />
+      <Route path="informe-trimestral" element={canCapture ? <QuarterlyReportListPage /> : <ControlPage kind="report" />} />
+      <Route path="informe-trimestral/guardados" element={<Navigate to={canCapture ? '/informe-trimestral' : '/informe-trimestral?tab=documents'} replace />} />
+      <Route path="informe-trimestral/nuevo" element={canCapture ? <QuarterlyReportPage /> : <Navigate to="/" replace />} />
       <Route path="informe-trimestral/entregas" element={<ControlPage kind="report" />} />
       <Route path="informe-trimestral/:id" element={<QuarterlyReportPage />} />
-      <Route path="formatos/informe-trimestral/nuevo" element={<Navigate to="/informe-trimestral" replace />} />
+      <Route path="formatos/informe-trimestral/nuevo" element={<Navigate to="/informe-trimestral/nuevo" replace />} />
       <Route path="formatos" element={canCapture ? <FormsPage /> : <Navigate to="/" replace />} />
       <Route path="registros" element={<RecordsPage />} />
       <Route path="formatos/:code/nuevo" element={canCapture ? <RecordEditorPage /> : <Navigate to="/" replace />} />

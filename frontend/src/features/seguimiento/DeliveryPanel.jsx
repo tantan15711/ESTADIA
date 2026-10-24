@@ -4,6 +4,7 @@ import { Plus, Save, Send, Check, Undo2, Trash2 } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { controlApi, dateLabel, localDateTime } from './api';
 import { eventLabel } from '../../i18n/es';
+import { visibleReviewIssues } from './reviewIssues';
 
 function blank(action = null) {
   return { id: crypto.randomUUID(), action: action?.id || null, description: action?.description || '', unit: action?.unit || '', realized: '0', performed_on: null, explanation: '', government_candidate: false };
@@ -27,8 +28,7 @@ export default function DeliveryPanel({ item, plans, busy, run, user, onClose })
   useEffect(() => { const warn = (e) => { if (dirty) { e.preventDefault(); e.returnValue = ''; } }; window.addEventListener('beforeunload', warn); return () => window.removeEventListener('beforeunload', warn); }, [dirty]);
   const available = plans.filter((p) => p.year === item.year && (item.kind === 'pat' || p.accepted));
   const plan = available.find((p) => p.id === planId);
-  const lastReturn = item.history.find((event) => event.action === 'return');
-  const previousIssues = new Map((lastReturn?.snapshot?.issues || []).map((issue) => [issue.target_id, issue.comment]));
+  const previousIssues = new Map(visibleReviewIssues(item, user).map((issue) => [issue.target_id, issue.comment]));
   const markedIssues = Object.entries(issues).filter(([, comment]) => comment.trim()).map(([target_id, comment]) => ({ target_id, comment: comment.trim() }));
   function choose(id) {
     setPlanId(id); setDirty(true);
@@ -52,7 +52,7 @@ export default function DeliveryPanel({ item, plans, busy, run, user, onClose })
     {item.can_edit && item.submission_block_reason && <p className="error">{item.submission_block_reason}</p>}
     {item.state === 'exempt' && <p>Exención autorizada: {item.exemption_reason} ({dateLabel(item.exempted_at)}).</p>}
     {item.historical_access_until && <p>Reapertura individual hasta {dateLabel(item.historical_access_until)}. {item.historical_access_reason}</p>}
-    {item.plan && <Link className="text-link" to={`/pat/${item.plan}`}>Abrir PAT vinculado</Link>}
+    {item.plan && <Link className="text-link" to={`/pat/${item.plan}${item.kind === 'pat' && item.can_review ? `?review=${item.id}` : ''}`}>{item.kind === 'pat' && item.can_review ? 'Revisar acciones y anotar observaciones en el PAT' : 'Abrir PAT vinculado'}</Link>}
     {linkedReport && <p><Link className="text-link" to={`/informe-trimestral/${item.source_record}`}>Abrir Informe Trimestral DP-RG.02 vinculado</Link></p>}
     <form onSubmit={save}>
       {item.can_edit && !linkedReport && <label className="control-plan">{item.kind === 'pat' ? 'PAT a presentar' : 'PAT aceptado del ejercicio'}<select required value={planId} disabled={busy} onChange={(e) => choose(e.target.value)}><option value="">Seleccionar PAT</option>{available.map((p) => <option key={p.id} value={p.id}>PAT {p.year} / {p.name || 'Sin nombre'} / {p.id.slice(0, 8)}</option>)}</select></label>}
@@ -69,7 +69,6 @@ export default function DeliveryPanel({ item, plans, busy, run, user, onClose })
         {item.can_review && <label className="control-wide">Observación sobre esta actividad<textarea maxLength={3000} value={issues[entry.id] || ''} onChange={(e) => setIssues((current) => ({ ...current, [entry.id]: e.target.value }))} /></label>}
         {!entry.action && item.can_edit && <button type="button" className="icon-button" title="Quitar actividad extraordinaria" aria-label="Quitar actividad extraordinaria" onClick={() => { setEntries(entries.filter((r) => r.id !== entry.id)); setDirty(true); }}><Trash2 size={17} /></button>}
       </fieldset>)}
-      {item.kind === 'pat' && item.plan_actions?.length > 0 && (item.can_review || previousIssues.size > 0) && <section className="control-section"><h3>Acciones del PAT</h3>{item.plan_actions.map((action) => <div key={action.id}><strong>{action.number}. {action.description}</strong>{previousIssues.has(action.id) && <p className="error">Corrección solicitada: {previousIssues.get(action.id)}</p>}{item.can_review && <label>Observación sobre esta acción<textarea maxLength={3000} value={issues[action.id] || ''} onChange={(e) => setIssues((current) => ({ ...current, [action.id]: e.target.value }))} /></label>}</div>)}</section>}
       {item.kind === 'report' && item.can_edit && !linkedReport && plan && <div className="control-actions"><button type="button" disabled={busy} onClick={() => { setEntries([...entries, blank()]); setDirty(true); }}><Plus size={17} />Actividad extraordinaria</button>
         <label>Recuperar actividad de otro trimestre<select value="" disabled={busy} onChange={(e) => { const a = plan.actions.find((a) => a.id === e.target.value); if (a) { setEntries([...entries, blank(a)]); setDirty(true); } }}><option value="">Seleccionar actividad</option>{plan.actions.filter((a) => !entries.some((e) => e.action === a.id)).map((a) => <option value={a.id} key={a.id}>{a.description}</option>)}</select></label></div>}
       {item.can_edit && <div className="control-actions">{!linkedReport && <button className="primary" disabled={busy || !planId}><Save size={17} />Guardar entrega</button>}<button type="button" disabled={busy || dirty || !item.plan || !item.can_submit} onClick={() => transition('submit')}><Send size={17} />Enviar al jefe</button></div>}

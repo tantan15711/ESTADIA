@@ -4,7 +4,7 @@ import { ArrowLeft, Check, Download, Plus, RefreshCw, Save, Send } from 'lucide-
 import { formsApi, patApi, recordsApi } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import { ActionBlock, GeneralFields, PatSyncStatus, PendingList, SheetHeader, SignatureFields } from './InformeSheet';
-import { actionsFromPat, fromServer, hasData, isPatAction, mergeActions, newExtraAction, newReport, pendingIssues, toPayload, validate } from './model';
+import { actionsFromPat, fromServer, hasData, isPatAction, mergeActions, newExtraAction, newReport, pendingIssues, toPayload } from './model';
 import { generarInformeTrimestralPdf } from './generarInformeTrimestralPdf';
 import { controlApi } from '../seguimiento/api';
 import '../pat/pat.css';
@@ -23,9 +23,9 @@ async function ownPlans(year, userId) {
 /**
  * Registro DP-RG.02. Misma estructura que PatEditorPage: la página es dueña del estado,
  * los hijos solo emiten cambios y un único guardado envía todo el borrador dentro de `data`.
- * Al elegir el trimestre se consultan las acciones del PAT del usuario con meta programada en él;
+ * El trimestre del informe nuevo se fija al elaborarlo; se consultan las acciones del PAT con meta programada en él;
  * entran con "Acción en el PAT = SÍ" y el avance realizado (R) es obligatorio.
- * El envío institucional sigue en entregas/; el PDF se genera en el navegador.
+ * El envío institucional prepara la entrega y la presenta al jefe en una sola acción.
  */
 export default function QuarterlyReportPage() {
   const { id } = useParams();
@@ -41,8 +41,11 @@ export default function QuarterlyReportPage() {
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  const [sending, setSending] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
   const [conflict, setConflict] = useState(false);
   const saveLock = useRef(false);
   const syncToken = useRef(0);
@@ -65,7 +68,7 @@ export default function QuarterlyReportPage() {
   }, [dirty]);
   useEffect(() => {
     let active = true;
-    setLoading(true); setLoadError(''); setError(''); setConflict(false); setSaved(false); setPatState(IDLE);
+    setLoading(true); setLoadError(''); setError(''); setConflict(false); setSaved(false); setSubmitted(false); setPatState(IDLE);
     // Si el catálogo no carga, PIDE/CACEI/SEAES caen a texto libre en vez de bloquear el informe.
     Promise.all([patApi.alignments().catch(() => []), id ? recordsApi.get(id) : null]).then(async ([catalog, saved]) => {
       if (!active) return;
@@ -119,14 +122,8 @@ export default function QuarterlyReportPage() {
   }
 
   function changeField(key, value) {
-    const resync = key === 'quarter';
-    // Cambiar de trimestre reemplaza las acciones del PAT: no se hace en silencio si ya hay captura.
-    if (resync && report.actions.some((a) => isPatAction(a) && hasData(a))
-      && !window.confirm('Cambiar el trimestre reemplaza las acciones del PAT que ya capturaste. ¿Continuar?')) return;
-    const next = { ...report, [key]: value,
-      ...(resync ? { pat_plan_id: '', actions: mergeActions(report.actions, [], { carry: false }) } : {}) };
-    setReport(next); setDirty(true); setSaved(false);
-    if (resync) syncFromPat({ quarter: next.quarter, year: next.year, carry: false });
+    setReport((current) => ({ ...current, [key]: value }));
+    setDirty(true); setSaved(false);
   }
   const changeAction = (key, next) => changeField('actions', report.actions.map((a) => (a.key === key ? next : a)));
   const addAction = () => changeField('actions', [...report.actions, newExtraAction()]);
@@ -141,9 +138,7 @@ export default function QuarterlyReportPage() {
 
   async function save(event) {
     event.preventDefault();
-    if (saveLock.current || conflict) return;
-    const problem = validate(report);
-    if (problem) { setError(problem); return; }
+    if (saveLock.current || conflict || readonly) return;
     saveLock.current = true; setBusy(true); setError(''); setSaved(false);
     try {
       const payload = toPayload(report, record?.data || {});
@@ -172,39 +167,47 @@ export default function QuarterlyReportPage() {
   }
 
   async function exportPdf() {
-    setError('');
-    const pending = pendingIssues(report);
-    if (pending.length && !window.confirm(`El informe tiene ${pending.length} pendiente(s) por completar. ¿Descargar el PDF de todos modos?`)) return;
-    try {
-      await generarInformeTrimestralPdf({ ...toPayload(report, record?.data).data, year: report.year, quarter: report.quarter });
-    } catch (e) { setError(e.message || 'No se pudo generar el PDF.'); }
+    if (!record || dirty || busy || exporting || conflict) return;
+    setExporting(true); setError('');
+    try { await generarInformeTrimestralPdf({ ...record.data, year: record.year, quarter: record.period }); }
+    catch (e) { setError(e.message || 'No se pudo generar el PDF.'); setConflict(e.status === 409); }
+    finally { setExporting(false); }
   }
 
-  async function prepareDelivery() {
-    if (!record || dirty || readonly || busy) return;
+  async function send() {
+    if (saveLock.current || !record || dirty || readonly || busy || exporting || conflict || record.owner !== user.id) return;
     const pending = pendingIssues(report);
     if (pending.length) { setError(pending[0]); return; }
-    setBusy(true); setError('');
+    if (!window.confirm('¿Enviar el informe guardado al jefe inmediato asignado? No podrás editarlo mientras esté en revisión.')) return;
+    saveLock.current = true; setBusy(true); setSending(true); setError(''); setSaved(false);
     try {
       const data = await controlApi.load();
       const item = data.obligations.find((delivery) => delivery.kind === 'report'
-        && delivery.owner === user.id && delivery.year === Number(report.year)
+        && String(delivery.owner) === String(user.id) && delivery.year === Number(report.year)
         && delivery.quarter === Number(report.quarter));
       if (!item) throw new Error('Planeación todavía no te ha habilitado la entrega de este trimestre.');
       const prepared = await controlApi.prepareRecord(record.id, {
         record_version: record.version, obligation_version: item.version,
       });
-      navigate(`/informe-trimestral/entregas?delivery=${prepared.id}`);
-    } catch (e) { setError(e.message || 'No se pudo preparar la entrega.'); setConflict(e.status === 409); }
-    finally { setBusy(false); }
+      const sent = await controlApi.transition(prepared.id, { version: prepared.version, action: 'submit' });
+      setSubmitted(true);
+      try {
+        const updated = await recordsApi.get(record.id);
+        setRecord(updated); setReport(fromServer(updated));
+      } catch {
+        setRecord({ ...record, can_edit: false, workflow_state: sent.state_label || 'Revisión del jefe' });
+        setError('El informe se envió, pero no se pudo actualizar la vista. Recarga la página para ver su estado.');
+      }
+    } catch (e) { setError(e.message || 'No se pudo enviar el informe.'); setConflict(e.status === 409); }
+    finally { saveLock.current = false; setBusy(false); setSending(false); }
   }
 
   if (loading) return <p role="status">Cargando informe...</p>;
-  if (loadError) return <><p className="error" role="alert">{loadError}</p><button onClick={() => setRetry(retry + 1)}><RefreshCw size={17} />Reintentar</button><Link className="back-link" to="/informe-trimestral/guardados">Volver a informes guardados</Link></>;
+  if (loadError) return <><p className="error" role="alert">{loadError}</p><button onClick={() => setRetry(retry + 1)}><RefreshCw size={17} />Reintentar</button><Link className="back-link" to="/informe-trimestral">Volver a informes</Link></>;
   const readonly = Boolean(record && !record.can_edit);
   const disabled = readonly || busy;
   return <>
-    <Link className="back-link" to="/informe-trimestral/guardados"><ArrowLeft size={17} />Informes guardados</Link>
+    <Link className="back-link" to="/informe-trimestral"><ArrowLeft size={17} />Informes trimestrales</Link>
     <div className="page-heading"><div><p className="eyebrow">DP-RG.02</p><h1>Informe Trimestral</h1></div><span className="status">{record ? record.workflow_state : 'Nuevo'}</span></div>
     <Link className="back-link" to="/informe-trimestral/entregas">Entregas y revisiones</Link>
     {record && <p className="informe-record-meta">Guardado por {record.owner_name} · {record.department_text || record.department_name}{readonly ? ' · Solo lectura' : ''}</p>}
@@ -212,7 +215,7 @@ export default function QuarterlyReportPage() {
       <div className="sheet-scroll" role="region" aria-label="Hoja del informe trimestral" tabIndex="0"><section className="pat-sheet">
         <SheetHeader />
         <fieldset className="informe-fields" disabled={disabled}>
-          <GeneralFields report={report} department={record?.department_text || user.department_text || record?.department_name || user.department_name || ''} onChange={changeField} />
+          <GeneralFields report={report} department={record?.department_text || user.department_text || record?.department_name || user.department_name || ''} />
           <PatSyncStatus state={patState} quarter={report.quarter} year={report.year} onRefresh={() => refresh()} onPlan={refresh} />
           {report.actions.map((action, index) => (
             <ActionBlock key={action.key} action={action} index={index} report={report} references={references}
@@ -225,11 +228,11 @@ export default function QuarterlyReportPage() {
       </section></div>
       <PendingList issues={pendingIssues(report)} />
       {error && <p className="error" role="alert">{error}</p>}
-      <div className="editor-footer pat-save"><span role="status" className={saved ? 'saved' : 'muted'}>{saved ? <><Check size={16} />Guardado</> : dirty ? 'Cambios sin guardar' : record ? `Versión ${record.version}` : 'Nuevo borrador'}</span>
+      <div className="editor-footer pat-save"><span role="status" className={saved || submitted ? 'saved' : 'muted'}>{submitted ? <><Check size={16} />Informe enviado al jefe inmediato.</> : saved ? <><Check size={16} />Guardado</> : dirty ? 'Cambios sin guardar' : record ? `Versión ${record.version}` : 'Nuevo borrador'}</span>
         {conflict && <button type="button" onClick={() => { if (window.confirm('Se descartarán los cambios de esta pantalla. ¿Recargar el informe del servidor?')) setRetry(retry + 1); }}><RefreshCw size={17} />Recargar versión</button>}
-        {!readonly && <button className="primary" disabled={busy || conflict || (!dirty && !!record)}><Save size={17} />{busy ? 'Guardando...' : 'Guardar informe'}</button>}
-        <button type="button" onClick={prepareDelivery} disabled={!record || dirty || readonly || busy || conflict} title={!record || dirty ? 'Guarda primero el informe' : 'Copiar la versión guardada a la entrega asignada'}><Send size={17} />Preparar envío institucional</button>
-        <button type="button" onClick={exportPdf} disabled={busy}><Download size={17} />Descargar PDF</button>
+        {!readonly && <button className="primary" disabled={busy || conflict || (!dirty && !!record)}><Save size={17} />{busy && !sending ? 'Guardando...' : 'Guardar informe'}</button>}
+        {!readonly && (!record || record.owner === user.id) && <button type="button" onClick={send} disabled={!record || dirty || busy || exporting || conflict} title={!record || dirty ? 'Guarda los cambios del informe antes de enviarlo' : 'Enviar la versión guardada al jefe inmediato asignado'}><Send size={17} />{sending ? 'Enviando...' : 'Enviar al jefe inmediato'}</button>}
+        <button type="button" onClick={exportPdf} disabled={!record || dirty || busy || exporting || conflict} title={!record || dirty ? 'Guarda los cambios antes de descargar' : 'Descargar versión guardada'}><Download size={17} />{exporting ? 'Generando PDF...' : 'Descargar PDF'}</button>
       </div>
     </form>
   </>;

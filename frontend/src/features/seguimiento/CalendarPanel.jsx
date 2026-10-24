@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { CalendarDays, Edit3, Save, UserPlus } from 'lucide-react';
 import { controlApi, dateLabel, localDateTime } from './api';
 
-const empty = () => ({ kind: 'pat', year: new Date().getFullYear(), quarter: 0, opens_at: '', closes_at: '', evaluation_date: '', report_max_days: 30, enabled: true, evaluation_open: false });
+const empty = () => ({ kind: 'pat', year: new Date().getFullYear(), quarter: 0, opens_at: '', closes_at: '', evaluation_date: '', enabled: true, evaluation_open: false });
 
 /** Configurar fechas y elegir destinatarios son operaciones independientes. */
 export default function CalendarPanel({ data, run, busy }) {
@@ -12,11 +12,7 @@ export default function CalendarPanel({ data, run, busy }) {
   const selectedWindow = data.windows.find((period) => period.id === assignment.window);
   const assignedIds = new Set(data.obligations.filter((item) => item.window === assignment.window).map((item) => item.owner));
   const people = data.people.filter((person) => !person.is_superuser && ['trabajador', 'director'].includes(person.role));
-  const eligible = (person) => {
-    const boss = data.people.find((candidate) => candidate.id === person.immediate_supervisor);
-    return Boolean(person.department && boss && boss.id !== person.id &&
-      (boss.is_superuser || (boss.role === 'director' && boss.department === person.department)));
-  };
+  const eligible = (person) => person.can_assign === true;
   const available = people.filter((person) => eligible(person) && !assignedIds.has(person.id));
   const pending = assignment.owners.filter((id) => !assignedIds.has(id));
   const visible = people.filter((person) => `${person.first_name} ${person.last_name} ${person.username} ${person.department_name}`.toLocaleLowerCase('es-MX').includes(search.toLocaleLowerCase('es-MX')));
@@ -27,24 +23,23 @@ export default function CalendarPanel({ data, run, busy }) {
   async function save(e) {
     e.preventDefault();
     await run(async () => {
-      const { label, ...payload } = draft;
-      await controlApi.window({ ...payload, opens_at: new Date(draft.opens_at).toISOString(), closes_at: new Date(draft.closes_at).toISOString() });
+      const { label, evaluation_date, ...payload } = draft;
+      await controlApi.window({ ...payload, ...(draft.kind === 'pat' ? { evaluation_date } : {}), opens_at: new Date(draft.opens_at).toISOString(), closes_at: new Date(draft.closes_at).toISOString() });
       setDraft(empty());
     });
   }
   return <>
-    <div className="table-scroll"><table className="records-table"><thead><tr><th>Periodo</th><th>Apertura</th><th>Cierre</th><th>Evaluación</th><th>Captura</th><th></th></tr></thead><tbody>
-      {data.windows.map((w) => <tr key={w.id}><td>{w.label}</td><td>{dateLabel(w.opens_at)}</td><td>{dateLabel(w.closes_at)}</td><td>{w.evaluation_date}</td><td>{w.enabled ? 'Habilitada' : 'Deshabilitada'}</td><td><button title={`Editar ${w.label}`} aria-label={`Editar ${w.label}`} className="icon-button" onClick={() => setDraft({ ...w, opens_at: localDateTime(w.opens_at), closes_at: localDateTime(w.closes_at) })}><Edit3 size={17} /></button></td></tr>)}
+    <div className="table-scroll"><table className="records-table"><thead><tr><th>Periodo</th><th>Apertura</th><th>Cierre</th><th>Evaluación del PAT</th><th>Captura</th><th></th></tr></thead><tbody>
+      {data.windows.map((w) => <tr key={w.id}><td>{w.label}</td><td>{dateLabel(w.opens_at)}</td><td>{dateLabel(w.closes_at)}</td><td>{w.kind === 'pat' ? w.evaluation_date : 'No aplica'}</td><td>{w.enabled ? 'Habilitada' : 'Deshabilitada'}</td><td><button title={`Editar ${w.label}`} aria-label={`Editar ${w.label}`} className="icon-button" onClick={() => setDraft({ ...w, opens_at: localDateTime(w.opens_at), closes_at: localDateTime(w.closes_at) })}><Edit3 size={17} /></button></td></tr>)}
     </tbody></table></div>
     {!data.windows.length && <p className="empty">No hay periodos configurados.</p>}
     <form className="control-section" onSubmit={save}><h2><CalendarDays size={19} />{draft.id ? 'Editar periodo' : 'Nuevo periodo'}</h2><fieldset disabled={busy} className="control-grid">
-      <label>Formato<select value={draft.kind} disabled={!!draft.id} onChange={(e) => setDraft({ ...draft, kind: e.target.value, quarter: e.target.value === 'pat' ? 0 : 1, evaluation_open: false })}><option value="pat">PAT</option><option value="report">Informe Trimestral</option></select></label>
+      <label>Formato<select value={draft.kind} disabled={!!draft.id} onChange={(e) => setDraft({ ...draft, kind: e.target.value, quarter: e.target.value === 'pat' ? 0 : 1, evaluation_date: '', evaluation_open: false })}><option value="pat">PAT</option><option value="report">Informe Trimestral</option></select></label>
       <label>Ejercicio<input required type="number" min="2000" max="2100" value={draft.year} disabled={!!draft.id} onChange={(e) => set('year', Number(e.target.value))} /></label>
       {draft.kind === 'report' && <label>Trimestre<select value={draft.quarter} disabled={!!draft.id} onChange={(e) => set('quarter', Number(e.target.value))}>{[1, 2, 3, 4].map((q) => <option key={q} value={q}>{q}</option>)}</select></label>}
       <label>Apertura<input required type="datetime-local" value={draft.opens_at} onChange={(e) => set('opens_at', e.target.value)} /></label>
       <label>Cierre<input required type="datetime-local" value={draft.closes_at} onChange={(e) => set('closes_at', e.target.value)} /></label>
-      <label>Fecha de evaluación<input required type="date" value={draft.evaluation_date} onChange={(e) => set('evaluation_date', e.target.value)} /></label>
-      <label>Plazo por actividad (días)<input required type="number" min="1" max="365" value={draft.report_max_days} onChange={(e) => set('report_max_days', Number(e.target.value))} /></label>
+      {draft.kind === 'pat' && <label>Fecha de evaluación del PAT<input required type="date" value={draft.evaluation_date || ''} onChange={(e) => set('evaluation_date', e.target.value)} /></label>}
       <label className="control-check"><input type="checkbox" checked={draft.enabled} onChange={(e) => set('enabled', e.target.checked)} />Captura habilitada</label>
       {draft.kind === 'pat' && <label className="control-check"><input type="checkbox" checked={draft.evaluation_open || false} onChange={(e) => set('evaluation_open', e.target.checked)} />Abrir evaluación anual después del cuarto informe aceptado</label>}
     </fieldset><div className="control-actions"><button className="primary" disabled={busy}><Save size={17} />Guardar periodo</button>{draft.id && <button type="button" onClick={() => setDraft(empty())}>Cancelar</button>}</div></form>

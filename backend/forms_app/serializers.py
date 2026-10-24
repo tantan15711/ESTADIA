@@ -1,11 +1,31 @@
 """Validacion de entradas REST y adaptacion de modelos a respuestas JSON."""
 
 import json
-from datetime import datetime
+from django.utils import timezone
 from jsonschema import Draft202012Validator
 from rest_framework import serializers
 from .models import FormDefinition, Record
 from .permissions import can_edit
+
+
+def quarterly_static_fields(owner, department, year, period, created_at=None, record_id=None):
+    from oversight.models import Obligation
+    delivery = Obligation.objects.filter(owner=owner, window__kind='report', window__year=year,
+                                         window__quarter=period).select_related('supervisor').first()
+    boss = delivery.supervisor if delivery else owner.immediate_supervisor
+    approval = (delivery.events.filter(action='approve', snapshot__state='accepted').order_by('-id').first()
+                if delivery and delivery.state == 'accepted' and delivery.source_record_id == record_id else None)
+    elaborated_on = timezone.localdate(created_at).isoformat()
+    work_area = department.name if department else ''
+    return {
+        'area_trabajo': work_area,
+        'work_area': work_area,
+        'month_year': elaborated_on[:7],
+        'prepared_by': owner.get_full_name().strip(),
+        'report_date': elaborated_on,
+        'approved_by': boss.get_full_name().strip() if boss else '',
+        'received_date': timezone.localdate(approval.created_at).isoformat() if approval else '',
+    }
 
 
 class FormDefinitionSerializer(serializers.ModelSerializer):
@@ -90,9 +110,24 @@ class RecordSerializer(serializers.ModelSerializer):
         period = attrs.get('period', self.instance.period if self.instance else 1)
         if period > form.periods_per_year:
             raise serializers.ValidationError({'period': 'Periodo fuera del calendario de este formato.'})
+        if form.pk == 'informe-trimestral' and not self.instance:
+            elaborated_on = timezone.localdate()
+            attrs['year'] = elaborated_on.year
+            attrs['period'] = (elaborated_on.month - 1) // 3 + 1
+            period = attrs['period']
         if form.pk == 'informe-trimestral' and self.instance and attrs.get('year', self.instance.year) != self.instance.year:
             raise serializers.ValidationError({'year': 'El año de un informe guardado no se puede cambiar.'})
+        if form.pk == 'informe-trimestral' and self.instance and period != self.instance.period:
+            raise serializers.ValidationError({'period': 'El trimestre de un informe guardado no se puede cambiar.'})
         payload = attrs.get('data', self.instance.data if self.instance else {})
+        if form.pk == 'informe-trimestral' and isinstance(payload, dict):
+            owner = self.instance.owner if self.instance else self.context['request'].user
+            department = self.instance.department if self.instance else owner.department
+            year = attrs.get('year', self.instance.year if self.instance else None)
+            payload = {**payload, **quarterly_static_fields(owner, department, year, period,
+                                                              self.instance.created_at if self.instance else None,
+                                                              self.instance.pk if self.instance else None)}
+            attrs['data'] = payload
         if len(json.dumps(payload, ensure_ascii=False).encode('utf-8')) > 100_000:
             raise serializers.ValidationError({'data': 'El borrador excede 100 KB.'})
         errors = list(Draft202012Validator(form.data_schema).iter_errors(payload))
@@ -100,14 +135,6 @@ class RecordSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError({'data': [
                 schema_error_message(error) for error in errors[:10]
             ]})
-        if form.pk == 'informe-trimestral' and payload.get('month_year'):
-            year = attrs.get('year', self.instance.year if self.instance else None)
-            try:
-                selected_month = datetime.strptime(payload['month_year'], '%Y-%m')
-            except ValueError:
-                raise serializers.ValidationError({'data': 'Indica un mes y año válidos.'})
-            if selected_month.year != year:
-                raise serializers.ValidationError({'data': 'El mes debe pertenecer al año fijo del informe.'})
         if form.pk == 'informe-trimestral' and payload.get('pat_plan_id'):
             from planning.models import AnnualPlan
             plan_id = serializers.UUIDField().run_validation(payload['pat_plan_id'])

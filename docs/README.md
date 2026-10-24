@@ -8,6 +8,7 @@
 - [Carpetas frontend](../frontend/README.md): separacion PAT, Informe Trimestral y resto de pantallas; archivo inicial para cada integrante.
 
 - [PostgreSQL local](POSTGRESQL.md): conexion activa, pgAdmin 4, traslado de datos, respaldos y pruebas aisladas.
+- [Despliegue en Vercel](VERCEL.md): proyectos React/Django, variables, migracion y verificacion.
 
 - [Inicio y PDF](INICIO_Y_PDF.md): panel, captura en orden Word, exportacion, administracion local y pantalla pendiente del Informe Trimestral.
 

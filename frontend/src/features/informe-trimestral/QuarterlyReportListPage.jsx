@@ -47,11 +47,10 @@ export default function QuarterlyReportListPage() {
   }
 
   return <>
-    <Link className="back-link" to={canCaptureDocuments(user) ? '/informe-trimestral' : '/informe-trimestral/entregas'}><ArrowLeft size={17} />Informe Trimestral</Link>
-    <div className="page-heading"><div><p className="eyebrow">DP-RG.02 · PLANEACIÓN EDUCATIVA</p><h1>Informes guardados</h1></div>{canCaptureDocuments(user) && <Link className="primary" to="/informe-trimestral"><Plus size={17} />Nuevo informe</Link>}</div>
+    <div className="page-heading"><div><p className="eyebrow">DP-RG.02 · PLANEACIÓN EDUCATIVA</p><h1>Informes trimestrales</h1></div>{canCaptureDocuments(user) && <Link className="primary" to="/informe-trimestral/nuevo"><Plus size={17} />Nuevo informe</Link>}</div>
     <form className="informe-list-filters" onSubmit={search}>
-      <label>Título<input name="search" type="search" maxLength={180} placeholder="Buscar informes" /></label>
-      <label>Año<input name="year" type="number" min="2000" max="2100" placeholder="Todos" /></label>
+      <label>Responsable o informe<input name="search" type="search" maxLength={150} /></label>
+      <label>Ejercicio<input name="year" type="number" min="2000" max="2100" placeholder="Todos" /></label>
       <button className="icon-button" aria-label="Buscar informes" title="Buscar informes"><Search size={18} /></button>
       <button type="button" className="icon-button" aria-label="Actualizar informes" title="Actualizar informes" onClick={() => setRetry((value) => value + 1)}><RefreshCw size={18} /></button>
     </form>
@@ -62,13 +61,13 @@ export default function QuarterlyReportListPage() {
           <td><Link to={`/informe-trimestral/${record.id}`}>{record.title}</Link></td>
           <td>{record.owner_name}<small>{record.department_text || record.department_name}</small></td>
           <td>{record.year} / trimestre {record.period}</td>
-          <td><span className="status">Borrador</span>{!record.can_edit && <small>Solo lectura</small>}</td>
+          <td><span className="status">{record.workflow_state || 'Borrador'}</span>{!record.can_edit && <small>Solo lectura</small>}</td>
           <td>{new Date(record.updated_at).toLocaleDateString('es-MX')}</td>
           <td>{record.can_delete && <button type="button" className="icon-button draft-delete" title="Eliminar borrador de informe" aria-label={`Eliminar borrador ${record.title}`} disabled={deletingId !== null} onClick={() => remove(record)}><Trash2 size={17} /></button>}</td>
         </tr>)}
       </tbody></table></div>
       {!result.results.length && <p className="empty">No hay informes para esta consulta.</p>}
-      <div className="pagination"><span>{result.count} informes</span><div><button className="icon-button" aria-label="Página anterior" title="Página anterior" disabled={!result.previous} onClick={() => setFilters({ ...filters, page: filters.page - 1 })}><ArrowLeft size={18} /></button><span>Página {filters.page}</span><button className="icon-button" aria-label="Página siguiente" title="Página siguiente" disabled={!result.next} onClick={() => setFilters({ ...filters, page: filters.page + 1 })}><ArrowRight size={18} /></button></div></div>
+      <div className="pagination"><span>{result.count} {result.count === 1 ? 'informe' : 'informes'}</span><div><button className="icon-button" aria-label="Página anterior" title="Página anterior" disabled={!result.previous} onClick={() => setFilters({ ...filters, page: filters.page - 1 })}><ArrowLeft size={18} /></button><span>Página {filters.page}</span><button className="icon-button" aria-label="Página siguiente" title="Página siguiente" disabled={!result.next} onClick={() => setFilters({ ...filters, page: filters.page + 1 })}><ArrowRight size={18} /></button></div></div>
     </>}
   </>;
 }

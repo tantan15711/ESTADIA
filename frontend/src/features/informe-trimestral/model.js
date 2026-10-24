@@ -1,5 +1,5 @@
 /** Adaptación pura entre controles React y el JSON `data` del registro informe-trimestral (DP-RG.02); sin red ni estado global. */
-import { inQuarter, institutionalYear } from '../pat/model.js';
+import { inQuarter, institutionalDate } from '../pat/model.js';
 
 export const QUARTERS = [
   { value: '1', label: '1', months: 'Ene-Mzo' },
@@ -7,6 +7,15 @@ export const QUARTERS = [
   { value: '3', label: '3', months: 'Jul-Sept' },
   { value: '4', label: '4', months: 'Oct-Dic' },
 ];
+
+export const MONTHS_ES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio',
+  'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+export function monthYearLabel(value) {
+  const [year, month] = (value || '').split('-');
+  const name = MONTHS_ES[Number(month) - 1];
+  return /^\d{4}$/.test(year || '') && name ? `${name[0].toUpperCase()}${name.slice(1)} de ${year}` : '';
+}
 
 /** Campos que captura la persona; son los únicos que se conservan al volver a consultar el PAT. */
 const USER_FIELDS = ['planned', 'done', 'description', 'shortfall_reason', 'impact', 'highlight', 'done_date', 'evidence_url'];
@@ -38,9 +47,11 @@ export const isPatAction = (action) => Boolean(action.pat_action_id);
 
 export function newReport(user = {}) {
   const fullName = [user.first_name, user.last_name].filter(Boolean).join(' ');
+  const elaboratedOn = institutionalDate();
   return {
-    year: String(institutionalYear()), quarter: '', work_area: '', month_year: '',
-    prepared_by: fullName || user.username || '', report_date: '', approved_by: '', received_date: '',
+    year: elaboratedOn.slice(0, 4), quarter: String(Math.floor((Number(elaboratedOn.slice(5, 7)) - 1) / 3) + 1),
+    work_area: user.department_name || '', month_year: elaboratedOn.slice(0, 7),
+    prepared_by: fullName, report_date: elaboratedOn, approved_by: user.immediate_supervisor_name || '', received_date: '',
     pat_plan_id: '', // PAT del que se cargaron las acciones
     actions: [],
   };
@@ -158,7 +169,11 @@ export function mergeActions(current, fresh, { carry = false } = {}) {
 export function pendingIssues(report) {
   const issues = [];
   const { min, max } = quarterRange(report.year, report.quarter);
+  if (!report.prepared_by?.trim()) issues.push('Nombre de quien elaboró no configurado. Pide al Titular de Planeación que corrija el perfil.');
+  if (!report.report_date) issues.push('Fecha de elaboración no definida. Recarga el informe.');
+  if (!report.approved_by?.trim()) issues.push('Nombre del jefe inmediato no configurado. Pide al Titular de Planeación que corrija el perfil.');
   if (!report.quarter) issues.push('Selecciona el trimestre.');
+  if (!report.pat_plan_id) issues.push('Selecciona el PAT de origen.');
   if (!report.work_area.trim()) issues.push('Completa el área de trabajo.');
   if (!report.actions.length) issues.push('No hay acciones que reportar.');
   report.actions.forEach((a, i) => {
@@ -186,13 +201,4 @@ export function pendingIssues(report) {
     }
   });
   return issues;
-}
-
-/** Mínimo para guardar un borrador. */
-export function validate(report) {
-  if (!report.quarter) return 'Selecciona un trimestre antes de guardar.';
-  if (!report.pat_plan_id) return 'Selecciona el PAT que corresponde a este informe.';
-  if (!report.work_area.trim()) return 'Completa el área de trabajo antes de guardar.';
-  if (!report.actions.length) return 'Agrega al menos una acción antes de guardar.';
-  return '';
 }

@@ -853,6 +853,10 @@ paths:
         schema:
           type: integer
       - in: query
+        name: period
+        schema:
+          type: integer
+      - in: query
         name: search
         schema:
           type: string
@@ -1060,6 +1064,10 @@ components:
         department_name:
           type: string
           readOnly: true
+        department_text:
+          type: string
+          readOnly: true
+          title: Departamento impreso
         year:
           type: integer
           maximum: 2100
@@ -1158,6 +1166,7 @@ components:
       - created_at
       - department
       - department_name
+      - department_text
       - document_code
       - evaluation_achievements
       - evaluation_block_reason
@@ -1895,6 +1904,10 @@ components:
         department_name:
           type: string
           readOnly: true
+        department_text:
+          type: string
+          readOnly: true
+          title: Departamento impreso
         title:
           type: string
           title: Título
@@ -1953,6 +1966,7 @@ components:
       - created_at
       - department
       - department_name
+      - department_text
       - form
       - form_name
       - id
@@ -2102,7 +2116,8 @@ components:
       - version
     User:
       type: object
-      description: Datos de identidad para React, con etiquetas y departamento nullable.
+      description: 'Datos de identidad: área del catálogo para permisos y departamento
+        impreso.'
       properties:
         id:
           type: integer
@@ -2132,17 +2147,20 @@ components:
         department:
           type: string
           format: uuid
-          title: Departamento
+          title: Área de adscripción
           nullable: true
         department_name:
           type: string
           readOnly: true
+        department_text:
+          type: string
+          title: Departamento
+          description: Escribe el departamento tal como debe aparecer en los formularios.
+          maxLength: 150
         affiliation:
           type: string
-          title: Área de adscripción
-          description: Puede ser distinta del departamento; se copia a los nuevos
-            PAT.
-          maxLength: 150
+          readOnly: true
+          default: ''
         position:
           type: string
           title: Cargo institucional
@@ -2195,6 +2213,7 @@ components:
           description: Fecha real de incorporación. No la cambies para reutilizar
             una cuenta de otra persona.
       required:
+      - affiliation
       - department_name
       - id
       - immediate_supervisor
@@ -2239,13 +2258,8 @@ components:
         evaluation_date:
           type: string
           format: date
-          title: Fecha de evaluación
-        report_max_days:
-          type: integer
-          maximum: 9223372036854775807
-          minimum: 0
-          format: int64
-          title: Plazo por actividad (días)
+          nullable: true
+          title: Fecha de evaluación del PAT
         enabled:
           type: boolean
           title: Habilitado
@@ -2255,11 +2269,9 @@ components:
       required:
       - closes_at
       - enabled
-      - evaluation_date
       - kind
       - opens_at
       - quarter
-      - report_max_days
       - year
   securitySchemes:
     cookieAuth:

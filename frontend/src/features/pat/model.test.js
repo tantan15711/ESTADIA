@@ -1,11 +1,13 @@
 /** Pruebas puras sin navegador ni cuenta; ejecutar con node --test. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fromServer, toPayload, newPlan, newAction, wordCount, inQuarter, institutionalYear, achievementGuidance } from './model.js';
+import { fromServer, toPayload, newPlan, newAction, wordCount, inQuarter, institutionalDate, institutionalYear, achievementGuidance } from './model.js';
 
 test('el ejercicio institucional respeta la fecha de Ciudad de México', () => {
   assert.equal(institutionalYear(new Date('2027-01-01T03:00:00Z')), 2026);
   assert.equal(institutionalYear(new Date('2027-01-01T07:00:00Z')), 2027);
+  assert.equal(institutionalDate(new Date('2027-01-01T03:00:00Z')), '2026-12-31');
+  assert.equal(institutionalDate(new Date('2027-01-01T07:00:00Z')), '2027-01-01');
   assert.equal(newPlan({}).year, institutionalYear());
 });
 
