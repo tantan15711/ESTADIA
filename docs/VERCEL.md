@@ -46,7 +46,12 @@ prioritaria en CDN > Routing Rules, publicada despues de comprobar el draft:
 `Request Path` con sintaxis `Regex` igual a `^/api/(.*)$`, accion `Rewrite`
 hacia `https://sgoe-backend.vercel.app/api/$1`. Verificar que
 `https://sgoe-frontend.vercel.app/api/v1/health/` devuelve JSON, no HTML.
-El administrador sigue disponible en el dominio directo del backend.
+Para que `Administrar cuentas` abra Django en el mismo origen y conserve la
+sesion, se publico otra regla `Regex` con `^/(admin|static)/(.*)$` y destino
+`https://sgoe-backend.vercel.app/$1/$2`. Probar `/admin/accounts/user/` y
+`/static/admin/css/base.css` bajo el dominio frontend. El administrador tambien
+esta disponible en el dominio directo del backend, pero alli la sesion es
+independiente y puede pedir otro inicio de sesion.
 
 Este proyecto tiene `Ignored Build Step` en `Only build production` y
 `Vercel Authentication` para previews. Mantener ambos controles: las
