@@ -38,12 +38,20 @@ volcado sobre una base con datos sin un plan de combinacion previo.
 
 ## Proyecto frontend
 
-Root Directory: `frontend`; Vite construye `dist`. `vercel.json` reescribe
-`/api/*`, `/admin/*` y `/static/*` al backend y sirve `index.html` para las
-rutas de React. Este proyecto tiene `Ignored Build Step` en `Only build
-production` y `Vercel Authentication` para previews. Mantener ambos controles:
-las reescrituras estaticas tambien apuntarian al backend desde una preview.
-Actualizar ambos dominios en `vercel.json` al cambiar los nombres de proyecto.
+Root Directory: `frontend`; Vite construye `dist`. `vercel.json` declara
+reescrituras para `/api/*`, `/admin/*` y `/static/*`, ademas del fallback a
+`index.html` para las rutas de React. En el despliegue de octubre de 2026,
+las rutas de API con barra final cayeron en ese fallback. Se creo una regla
+prioritaria en CDN > Routing Rules, publicada despues de comprobar el draft:
+`Request Path` con sintaxis `Regex` igual a `^/api/(.*)$`, accion `Rewrite`
+hacia `https://sgoe-backend.vercel.app/api/$1`. Verificar que
+`https://sgoe-frontend.vercel.app/api/v1/health/` devuelve JSON, no HTML.
+El administrador sigue disponible en el dominio directo del backend.
+
+Este proyecto tiene `Ignored Build Step` en `Only build production` y
+`Vercel Authentication` para previews. Mantener ambos controles: las
+reescrituras y la regla del CDN apuntan al backend desde una preview.
+Actualizar los destinos al cambiar los nombres de proyecto.
 No configurar `VITE_BACKEND_TARGET` para produccion: solo afecta al servidor de
 desarrollo. No usar las previews para editar datos de produccion.
 
