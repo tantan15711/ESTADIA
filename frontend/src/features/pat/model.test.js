@@ -8,7 +8,8 @@ test('el ejercicio institucional respeta la fecha de Ciudad de México', () => {
   assert.equal(institutionalYear(new Date('2027-01-01T07:00:00Z')), 2027);
   assert.equal(institutionalDate(new Date('2027-01-01T03:00:00Z')), '2026-12-31');
   assert.equal(institutionalDate(new Date('2027-01-01T07:00:00Z')), '2027-01-01');
-  assert.equal(newPlan({}).year, institutionalYear());
+  assert.equal(newPlan({}).year, 2026);
+  assert.equal(newPlan({}, { year: 2026 }).year, 2026);
 });
 
 test('la guía de logros usa el mismo ejercicio del PAT y conserva el texto de Word', () => {

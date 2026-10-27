@@ -11,7 +11,7 @@
     "build": "vite build",
     "preview": "vite preview --host 127.0.0.1",
     "test:e2e": "playwright test",
-    "test:unit": "node --test src/auth/permissions.test.js src/features/pat/model.test.js src/features/informe-trimestral/model.test.js src/features/seguimiento/summary.test.js src/features/seguimiento/reviewIssues.test.js src/i18n/es.test.js"
+    "test:unit": "node --test src/auth/permissions.test.js src/features/pat/model.test.js src/features/informe-trimestral/model.test.js src/features/seguimiento/summary.test.js src/features/seguimiento/reviewIssues.test.js src/features/seguimiento/periods.test.js src/i18n/es.test.js"
   },
   "dependencies": {
     "jspdf": "^4.2.1",

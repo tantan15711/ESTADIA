@@ -13,8 +13,10 @@ jefaturas. El departamento se escribe manualmente en la cuenta y queda copiado
 en `Record.department_text` al crear el borrador; la hoja muestra esa copia.
 **Área de trabajo** se fija con el área de adscripción del borrador. **Mes y año**
 se fija al mes de su elaboración, incluso cuando el trimestre reportado es otro.
-En informes nuevos, el trimestre y ejercicio se fijan por la fecha de creación;
-los informes ya existentes conservan su periodo histórico al reabrirse.
+En informes nuevos, el trimestre y ejercicio se fijan por la primera entrega asignada
+sin informe, comenzando por 2026; si aún no existe asignación, se muestra
+2026/T1 como punto de partida. El servidor conserva el periodo elegido y no lo sustituye por la fecha
+de creación. Los informes ya existentes conservan su periodo histórico al reabrirse.
 **Elaboró**, la fecha de elaboración y **Vo.Bo.** son de solo lectura. El
 servidor toma los nombres del perfil y del jefe inmediato asignado a la
 entrega (o del perfil si aún no hay asignación), y fija la fecha al crear el
@@ -33,11 +35,11 @@ esta opción.
 
 ## PAT de origen y ejercicio
 
-El año de un informe nuevo se fija con la fecha institucional de Ciudad de
-México; al abrir uno guardado se toma el año persistido. No hay control para
-cambiarlo. Mes y año aparece en lectura como el mes de elaboración, con inicial mayúscula.
+El año de un informe nuevo se toma del periodo asignado; al abrir uno guardado
+se toma el año persistido. No hay control para cambiarlo. Mes y año aparece en
+lectura como el mes de elaboración, con inicial mayúscula.
 
-Al elegir el trimestre, el editor consulta todos los PAT visibles de ese año,
+Para el trimestre asignado, el editor consulta todos los PAT visibles de ese año,
 incluso si la lista tiene varias páginas, y conserva solo los propios. Ninguno
 se escoge automáticamente por fecha de actualización. La persona elige el PAT
 correcto en **PAT de este informe**; entonces se cargan únicamente sus acciones

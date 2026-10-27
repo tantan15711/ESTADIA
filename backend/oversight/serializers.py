@@ -15,8 +15,8 @@ class WindowInput(StrictInputMixin, serializers.ModelSerializer):
         extra_kwargs = {key: {'required': True} for key in ['kind', 'year', 'quarter', 'opens_at', 'closes_at', 'enabled']}
 
     def validate(self, data):
-        if not 2000 <= data['year'] <= 2100:
-            raise serializers.ValidationError('Ejercicio fuera de rango.')
+        if not 2026 <= data['year'] <= 2100:
+            raise serializers.ValidationError('El ejercicio debe estar entre 2026 y 2100.')
         if (data['kind'] == 'pat' and data['quarter'] != 0) or (data['kind'] == 'report' and not 1 <= data['quarter'] <= 4):
             raise serializers.ValidationError('PAT usa periodo 0; informes, trimestres 1 a 4.')
         if data['opens_at'] >= data['closes_at']:

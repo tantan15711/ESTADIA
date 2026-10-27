@@ -111,10 +111,10 @@ class RecordSerializer(serializers.ModelSerializer):
         if period > form.periods_per_year:
             raise serializers.ValidationError({'period': 'Periodo fuera del calendario de este formato.'})
         if form.pk == 'informe-trimestral' and not self.instance:
-            elaborated_on = timezone.localdate()
-            attrs['year'] = elaborated_on.year
-            attrs['period'] = (elaborated_on.month - 1) // 3 + 1
-            period = attrs['period']
+            if attrs.get('year', 0) < 2026:
+                raise serializers.ValidationError({'year': 'El primer ejercicio del sistema es 2026.'})
+            # El ejercicio y trimestre identifican el periodo abierto; la fecha de elaboración
+            # se sigue fijando en quarterly_static_fields usando la fecha del servidor.
         if form.pk == 'informe-trimestral' and self.instance and attrs.get('year', self.instance.year) != self.instance.year:
             raise serializers.ValidationError({'year': 'El año de un informe guardado no se puede cambiar.'})
         if form.pk == 'informe-trimestral' and self.instance and period != self.instance.period:

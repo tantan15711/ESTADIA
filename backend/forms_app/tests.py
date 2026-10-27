@@ -3,8 +3,9 @@
 from django.core.management import call_command
 from django.test import TestCase
 from django.utils import timezone
-from datetime import timedelta
+from datetime import date, timedelta
 from importlib import import_module
+from unittest.mock import patch
 from rest_framework.test import APIClient
 from accounts.models import Department, User
 from planning.models import AnnualPlan
@@ -140,7 +141,7 @@ class DraftTests(TestCase):
             opens_at=now-timedelta(days=1), closes_at=now+timedelta(days=1))
         Obligation.objects.create(window=window, owner=self.owner, department=self.department,
                                   supervisor=assigned_boss)
-        response = self.client.post('/api/v1/records/', self.payload(), format='json')
+        response = self.client.post('/api/v1/records/', self.payload(period=quarter), format='json')
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(response.data['data']['approved_by'], 'Beatriz Soto')
 
@@ -337,13 +338,21 @@ class DraftTests(TestCase):
         response = self.client.post('/api/v1/records/', self.payload(data={'month_year': '2027-01'}), format='json')
         self.assertEqual(response.status_code, 201, response.data)
         self.assertEqual(response.data['data']['month_year'], timezone.localdate().strftime('%Y-%m'))
-        self.assertEqual(response.data['period'], (timezone.localdate().month - 1) // 3 + 1)
+        self.assertEqual((response.data['year'], response.data['period']), (2026, 2))
 
-    def test_new_report_period_and_year_cannot_be_forged(self):
-        response = self.client.post('/api/v1/records/', self.payload(year=2025, period=1), format='json')
+    def test_new_report_uses_opened_period_even_when_elaborated_later(self):
+        now = timezone.now()
+        window = ReportingWindow.objects.create(kind='report', year=2026, quarter=1,
+            opens_at=now-timedelta(days=1), closes_at=now+timedelta(days=1))
+        Obligation.objects.create(window=window, owner=self.owner, department=self.department,
+                                  supervisor=self.director)
+        with patch('forms_app.serializers.timezone.localdate', return_value=date(2027, 2, 3)):
+            response = self.client.post('/api/v1/records/', self.payload(year=2026, period=1), format='json')
         self.assertEqual(response.status_code, 201, response.data)
-        self.assertEqual(response.data['year'], timezone.localdate().year)
-        self.assertEqual(response.data['period'], (timezone.localdate().month - 1) // 3 + 1)
+        self.assertEqual((response.data['year'], response.data['period']), (2026, 1))
+        self.assertEqual(response.data['data']['month_year'], '2027-02')
+        self.assertEqual(response.data['data']['report_date'], '2027-02-03')
+        self.assertEqual(self.client.post('/api/v1/records/', self.payload(year=2025), format='json').status_code, 400)
 
     def test_quarterly_pat_must_match_owner_area_and_year(self):
         own = AnnualPlan.objects.create(owner=self.owner, department=self.department, year=2026)

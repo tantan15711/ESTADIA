@@ -1,5 +1,6 @@
 /** Adaptación pura entre controles React y el JSON `data` del registro informe-trimestral (DP-RG.02); sin red ni estado global. */
 import { inQuarter, institutionalDate } from '../pat/model.js';
+import { FIRST_EXERCISE_YEAR } from '../seguimiento/periods.js';
 
 export const QUARTERS = [
   { value: '1', label: '1', months: 'Ene-Mzo' },
@@ -45,11 +46,11 @@ export function newExtraAction() {
 /** Las acciones del PAT llevan el id de origen; ese vínculo permite comparar lo planeado contra lo realizado. */
 export const isPatAction = (action) => Boolean(action.pat_action_id);
 
-export function newReport(user = {}) {
+export function newReport(user = {}, assignedPeriod = null) {
   const fullName = [user.first_name, user.last_name].filter(Boolean).join(' ');
   const elaboratedOn = institutionalDate();
   return {
-    year: elaboratedOn.slice(0, 4), quarter: String(Math.floor((Number(elaboratedOn.slice(5, 7)) - 1) / 3) + 1),
+    year: String(assignedPeriod?.year || FIRST_EXERCISE_YEAR), quarter: String(assignedPeriod?.quarter || 1),
     work_area: user.department_name || '', month_year: elaboratedOn.slice(0, 7),
     prepared_by: fullName, report_date: elaboratedOn, approved_by: user.immediate_supervisor_name || '', received_date: '',
     pat_plan_id: '', // PAT del que se cargaron las acciones

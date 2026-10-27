@@ -10,7 +10,15 @@ test('la cabecera y firmas nuevas vienen del perfil y la fecha institucional', (
   assert.equal(report.report_date, institutionalDate());
   assert.equal(report.work_area, 'Biblioteca');
   assert.equal(report.month_year, report.report_date.slice(0, 7));
-  assert.equal(report.quarter, String(Math.floor((Number(report.report_date.slice(5, 7)) - 1) / 3) + 1));
+  assert.equal(report.year, '2026');
+  assert.equal(report.quarter, '1');
+});
+
+test('el periodo asignado gobierna año y trimestre, no la fecha de elaboración', () => {
+  const report = newReport({ first_name: 'Ana' }, { year: 2026, quarter: 1 });
+  assert.equal(report.year, '2026');
+  assert.equal(report.quarter, '1');
+  assert.equal(report.month_year, institutionalDate().slice(0, 7));
 });
 
 test('sin nombre de jefe configurado el informe señala el dato faltante', () => {

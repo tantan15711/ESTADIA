@@ -7,6 +7,7 @@ import { ActionBlock, GeneralFields, PatSyncStatus, PendingList, SheetHeader, Si
 import { actionsFromPat, fromServer, hasData, isPatAction, mergeActions, newExtraAction, newReport, pendingIssues, toPayload } from './model';
 import { generarInformeTrimestralPdf } from './generarInformeTrimestralPdf';
 import { controlApi } from '../seguimiento/api';
+import { nextAssignedPeriod } from '../seguimiento/periods';
 import '../pat/pat.css';
 import '../pat/sheet.css';
 import './informe-sheet.css';
@@ -23,7 +24,7 @@ async function ownPlans(year, userId) {
 /**
  * Registro DP-RG.02. Misma estructura que PatEditorPage: la página es dueña del estado,
  * los hijos solo emiten cambios y un único guardado envía todo el borrador dentro de `data`.
- * El trimestre del informe nuevo se fija al elaborarlo; se consultan las acciones del PAT con meta programada en él;
+ * El trimestre del informe nuevo se fija al periodo asignado; se consultan las acciones del PAT con meta programada en él;
  * entran con "Acción en el PAT = SÍ" y el avance realizado (R) es obligatorio.
  * El envío institucional prepara la entrega y la presenta al jefe en una sola acción.
  */
@@ -70,10 +71,11 @@ export default function QuarterlyReportPage() {
     let active = true;
     setLoading(true); setLoadError(''); setError(''); setConflict(false); setSaved(false); setSubmitted(false); setPatState(IDLE);
     // Si el catálogo no carga, PIDE/CACEI/SEAES caen a texto libre en vez de bloquear el informe.
-    Promise.all([patApi.alignments().catch(() => []), id ? recordsApi.get(id) : null]).then(async ([catalog, saved]) => {
+    Promise.all([patApi.alignments().catch(() => []), id ? recordsApi.get(id) : null, id ? null : controlApi.load()]).then(async ([catalog, saved, control]) => {
       if (!active) return;
       if (saved && saved.form !== 'informe-trimestral') throw new Error('El registro no es un Informe Trimestral.');
-      const loaded = saved ? fromServer(saved) : newReport(user);
+      const assigned = control ? nextAssignedPeriod(control.obligations, user.id, 'report') : null;
+      const loaded = saved ? fromServer(saved) : newReport(user, assigned);
       const plans = loaded.quarter && (!saved || saved.can_edit) ? await ownPlans(loaded.year, user.id) : [];
       if (!active) return;
       const stalePlan = Boolean(saved?.can_edit && loaded.pat_plan_id

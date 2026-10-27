@@ -5,6 +5,7 @@ import { patApi } from '../../api/client';
 import { useAuth } from '../../auth/AuthContext';
 import { canCaptureDocuments } from '../../auth/permissions';
 import { controlApi } from '../seguimiento/api';
+import { nextAssignedPeriod } from '../seguimiento/periods';
 import { visibleReviewIssues } from '../seguimiento/reviewIssues';
 import { SheetHeader, GeneralFields, ActionTable, NameFields } from './PatSheet';
 import PatEvaluation from './PatEvaluation';
@@ -65,9 +66,10 @@ export default function PatEditorPage() {
   useEffect(() => {
     let active = true;
     setLoading(true); setLoadError(''); setError(''); setConflict(false); setSaved(false); setSubmitted(false);
-    Promise.all([patApi.alignments(), id ? patApi.get(id) : null]).then(([catalog, plan]) => {
+    Promise.all([patApi.alignments(), id ? patApi.get(id) : null, id ? null : controlApi.load()]).then(([catalog, plan, control]) => {
       if (!active) return;
-      setReferences(catalog); setRecord(plan); setDraft(plan ? fromServer(plan) : newPlan(user)); setDirty(false); setEvaluationDirty(false);
+      const assigned = control ? nextAssignedPeriod(control.obligations, user.id, 'pat') : null;
+      setReferences(catalog); setRecord(plan); setDraft(plan ? fromServer(plan) : newPlan(user, assigned)); setDirty(false); setEvaluationDirty(false);
     }).catch((e) => { if (active) setLoadError(e.message); }).finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [id, retry, user]);

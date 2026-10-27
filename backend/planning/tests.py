@@ -48,6 +48,12 @@ class PatTests(TestCase):
         self.assertEqual(response.status_code, 201, response.data)
         return response.data
 
+    def test_first_pat_exercise_is_2026(self):
+        payload = {'year': 2025, 'actions': []}
+        response = self.client.post('/api/v1/annual-plans/', payload, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('2026', str(response.data))
+
     def update(self, plan, **extra):
         return self.client.patch(f'/api/v1/annual-plans/{plan["id"]}/', {'version': plan['version'], **extra}, format='json')
 

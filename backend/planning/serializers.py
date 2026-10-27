@@ -138,6 +138,8 @@ class AnnualPlanSerializer(StrictInputMixin, serializers.ModelSerializer):
             raise serializers.ValidationError({'version': 'La versión inicial la asigna el servidor.'})
         if self.instance and 'year' in attrs and attrs['year'] != self.instance.year:
             raise serializers.ValidationError({'year': 'El año de un PAT guardado no se puede cambiar.'})
+        if not self.instance and attrs.get('year', 0) < 2026:
+            raise serializers.ValidationError({'year': 'El primer ejercicio del sistema es 2026.'})
         existing = {a.id: a for a in self.instance.actions.all()} if self.instance else {}
         seen = set()
         errors = []

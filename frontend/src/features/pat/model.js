@@ -1,4 +1,5 @@
 /** Adaptacion pura entre controles React y contrato PAT; sin red ni estado global. */
+import { FIRST_EXERCISE_YEAR } from '../seguimiento/periods.js';
 
 export const MONTHS = ['Ene', 'Feb', 'Mar', 'Abr', 'May', 'Jun', 'Jul', 'Ago', 'Sep', 'Oct', 'Nov', 'Dic'];
 
@@ -22,8 +23,8 @@ export function newAction() {
     pide: '', cacei: '', seaes: '', months: [], is_active: true };
 }
 
-export function newPlan(user) {
-  return { year: institutionalYear(), responsible_name: [user.first_name, user.last_name].filter(Boolean).join(' '),
+export function newPlan(user, assignedPeriod = null) {
+  return { year: assignedPeriod?.year || FIRST_EXERCISE_YEAR, responsible_name: [user.first_name, user.last_name].filter(Boolean).join(' '),
     affiliation: user.affiliation || user.department_name || '',
     department_text: user.department_text || user.department_name || '',
     responsible_position: user.position || '',
