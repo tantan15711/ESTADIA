@@ -4,14 +4,15 @@ from importlib import import_module
 from unittest.mock import patch
 from uuid import uuid4
 from django.test import TestCase
+from django.db import connection
 from django.utils import timezone
 from rest_framework.test import APIClient
 from accounts.models import Department, User
 from forms_app.models import AuditEvent, FormDefinition, Record
 from forms_app.registry import FORM_DEFINITIONS
 from planning.models import AnnualPlan, PlannedAction, ActionMonth
-from .models import ReportingWindow, Obligation, Extension, WorkflowEvent
-from .services import overdue
+from .models import ReportingWindow, Obligation, ObligationReviewStep, Extension, WorkflowEvent
+from .services import overdue, reviewer_chain, create_review_steps
 
 
 class ControlTests(TestCase):
@@ -340,6 +341,45 @@ class ControlTests(TestCase):
         self.client.force_authenticate(self.admin)
         retained = self.client.get('/api/v1/control/').data['obligations'][0]
         self.assertEqual(retained['approved_by_role'], 'Auxiliar de Planeación')
+
+    def test_planning_is_not_a_second_boss_approval(self):
+        self.worker.immediate_supervisor = self.boss
+        self.worker.save(update_fields=['immediate_supervisor'])
+        self.boss.immediate_supervisor = self.admin
+        self.boss.save(update_fields=['immediate_supervisor'])
+        create_review_steps(self.item, reviewer_chain(self.worker))
+        self.assertEqual([person.pk for person in self.item.reviewers()], [self.boss.pk])
+        self.assertEqual(self.change('submit').data['state'], 'boss')
+        self.assertEqual(self.change('approve', self.boss).data['state'], 'planning')
+        self.client.force_authenticate(self.aux)
+        pending = self.client.get('/api/v1/control/').data['obligations'][0]
+        self.assertTrue(pending['can_approve'])
+        self.assertEqual(self.change('approve', self.aux).data['state'], 'accepted')
+
+    def test_direct_planning_supervisor_skips_boss_stage(self):
+        self.worker.immediate_supervisor = self.admin
+        self.worker.save(update_fields=['immediate_supervisor'])
+        self.item.supervisor = self.admin
+        self.item.save(update_fields=['supervisor'])
+        self.assertEqual(reviewer_chain(self.worker), [])
+        self.assertEqual(self.change('submit').data['state'], 'planning')
+        self.assertEqual(self.change('approve', self.aux).data['state'], 'accepted')
+
+    def test_migration_unblocks_legacy_planning_stage(self):
+        ObligationReviewStep.objects.create(obligation=self.item, reviewer=self.boss, position=0)
+        ObligationReviewStep.objects.create(obligation=self.item, reviewer=self.admin, position=1)
+        self.item.state = 'boss'
+        self.item.review_index = 1
+        self.item.save(update_fields=['state', 'review_index'])
+        original_version = self.item.version
+        migration = import_module('oversight.migrations.0011_planning_is_final_review')
+        migration.advance_completed_boss_reviews(import_module('django.apps').apps,
+            type('Editor', (), {'connection': connection})())
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.state, 'planning')
+        self.assertEqual(self.item.version, original_version + 1)
+        self.assertEqual([person.pk for person in self.item.reviewers()], [self.boss.pk])
+        self.assertEqual(self.change('approve', self.aux).data['state'], 'accepted')
 
     def test_action_feedback_and_auxiliary_return(self):
         self.assertEqual(self.change('submit').status_code, 200)

@@ -33,6 +33,8 @@ def visible_obligations(user):
 
 def reviewer_chain(owner):
     """Resuelve y valida toda la jefatura antes de congelarla en la entrega."""
+    if not owner.immediate_supervisor_id:
+        raise ValidationError('Configura un jefe inmediato antes de habilitar la entrega.')
     chain, seen, current = [], {owner.pk}, owner
     while current.immediate_supervisor_id:
         try:
@@ -43,12 +45,10 @@ def reviewer_chain(owner):
         if boss.pk in seen:
             raise ValidationError('La cadena de jefaturas contiene un ciclo.')
         seen.add(boss.pk)
-        chain.append(boss)
         if boss.is_superuser:
             break
+        chain.append(boss)
         current = boss
-    if not chain:
-        raise ValidationError('Configura un jefe inmediato antes de habilitar la entrega.')
     return chain
 
 
@@ -265,7 +265,7 @@ def transition(item, user, action, note, issues=None):
         else:
             item.late = item.late or now > item.window.closes_at
         item.submitted_at = now
-        item.state = 'boss'
+        item.state = 'boss' if item.reviewers() else 'planning'
         item.review_index = 0
     elif action in {'approve', 'return'}:
         current_reviewer = item.current_reviewer() if item.state == 'boss' else None

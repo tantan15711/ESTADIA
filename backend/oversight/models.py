@@ -84,9 +84,11 @@ class Obligation(models.Model):
         return f'Entrega {self.pk} · {self.get_state_display()}'
 
     def reviewers(self):
-        """Las entregas anteriores a la cadena formal conservan un solo jefe."""
+        """La aceptación final de Planeación no es otra etapa de jefatura."""
         steps = list(self.review_steps.select_related('reviewer').order_by('position'))
-        return [step.reviewer for step in steps] if steps else [self.supervisor]
+        return [step.reviewer for step in steps if not step.reviewer.is_superuser] if steps else (
+            [] if self.supervisor.is_superuser else [self.supervisor]
+        )
 
     def current_reviewer(self):
         chain = self.reviewers()
