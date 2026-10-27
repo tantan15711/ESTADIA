@@ -4,6 +4,22 @@ La revision visual y exportacion posteriores se documentan en [Inicio y PDF](INI
 Ahora `/` es el panel, `/pat` el listado; la captura muestra dos hojas seguidas y
 descarga PDF. El documento exportado no equivale a una autorizacion.
 
+## Regla vigente de programado y realizado (octubre de 2026)
+
+En cada acción, **Programado** es el número de meses marcados en la mitad
+superior morada del calendario. Durante la evaluación anual, quien elaboró el
+PAT marca manualmente los meses **Realizados** en la mitad inferior azul, una
+vez que Planeación abre la evaluación y se acepta el informe del cuarto
+trimestre. El porcentaje es `(100 / meses programados) × meses realizados`;
+si no hay meses programados, se deja sin porcentaje. La página, el PDF y el
+panel de dictamen de Planeación usan el mismo conteo. Los informes
+trimestrales aceptados no marcan automáticamente meses realizados.
+
+Las metas decimales capturadas anteriormente permanecen en los datos
+históricos, pero ya no determinan el avance del PAT ni se editan en la hoja.
+Los apartados siguientes documentan decisiones de la primera etapa y pueden
+describir reglas históricas sustituidas por esta actualización.
+
 ## Alcance confirmado el 22 de septiembre de 2026
 
 Primera entrega: captura y persistencia del Programa Anual de Trabajo, con acciones,

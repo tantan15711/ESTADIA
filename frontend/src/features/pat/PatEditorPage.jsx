@@ -97,6 +97,16 @@ export default function PatEditorPage() {
   function changeAction(key, next) {
     change('actions', draft.actions.map((a) => a.key === key ? next : a));
   }
+  function changeEvaluationMonth(key, month) {
+    setDraft((current) => ({ ...current, actions: current.actions.map((action) => {
+      if (action.key !== key) return action;
+      const selected = action.realized_months || [];
+      return { ...action, realized_months: selected.includes(month)
+        ? selected.filter((value) => value !== month)
+        : [...selected, month].sort((a, b) => a - b) };
+    }) }));
+    setEvaluationDirty(true); setSaved(false);
+  }
   async function save(event) {
     event.preventDefault();
     if (saveLock.current || conflict) return;
@@ -119,6 +129,7 @@ export default function PatEditorPage() {
       const updated = await patApi.evaluate(record.id, {
         version: record.version, evaluation_achievements: draft.evaluation_achievements,
         evaluation_causes: draft.evaluation_causes, next_year_decisions: draft.next_year_decisions,
+        realized_months: draft.actions.filter((action) => action.is_active).map((action) => ({ action: action.id, months: action.realized_months || [] })),
       });
       setRecord(updated); setDraft(fromServer(updated)); setEvaluationDirty(false); setSaved(true);
     } catch (e) { setError(e.message); setConflict(e.status === 409); }
@@ -179,7 +190,7 @@ export default function PatEditorPage() {
         <SheetHeader /><h2 className="sheet-title">PROGRAMA ANUAL DE TRABAJO POR ÁREA: PIDE Y CATEGORÍAS CACEI / SEAES.</h2>
         <GeneralFields draft={draft} department={printedDepartment} onChange={change} disabled={disabled} />
         {record?.review_feedback && <p className="error">Devolución de {record.review_feedback.actor}: {record.review_feedback.note || 'Revisa las acciones señaladas.'}</p>}
-        <ActionTable actions={active} references={references} progress={record?.evaluation_progress} disabled={disabled} reviewIssues={reviewIssues} reviewable={Boolean(reviewItem)} reviewNotes={reviewNotes} reviewBusy={reviewBusy} onReviewNoteChange={(actionId, value) => { setReviewNotes((current) => ({ ...current, [actionId]: value })); setReviewDirty(true); }} onChange={changeAction} onArchive={(action) => changeAction(action.key, { ...action, is_active: false })} />
+        <ActionTable actions={active} references={references} disabled={disabled} canEvaluate={Boolean(record?.can_evaluate) && !busy} reviewIssues={reviewIssues} reviewable={Boolean(reviewItem)} reviewNotes={reviewNotes} reviewBusy={reviewBusy} onReviewNoteChange={(actionId, value) => { setReviewNotes((current) => ({ ...current, [actionId]: value })); setReviewDirty(true); }} onChange={changeAction} onEvaluationMonthChange={changeEvaluationMonth} onArchive={(action) => changeAction(action.key, { ...action, is_active: false })} />
         <p className="sheet-notes">N/E: No especificado en el PIDE / CACEI / SEAES<br />N/A: No aplica.</p>
         <NameFields draft={draft} onChange={change} disabled={disabled} />
       </section></div>

@@ -62,13 +62,8 @@ def guard_delivery_capture(item, user):
 
 
 def accepted_realized(action):
-    """Only accepted quarterly deliveries for the same PAT contribute to this action."""
-    amount = Decimal('0')
-    for item in Obligation.objects.filter(plan=action.plan, window__kind='report', state='accepted'):
-        for entry in item.entries:
-            if str(entry.get('action')) == str(action.pk):
-                amount += Decimal(str(entry['realized']))
-    return amount
+    """Meses que el dueño marcó durante la evaluación anual del PAT."""
+    return Decimal(len(action.realized_months or []))
 
 
 def window_data(window):
@@ -156,7 +151,7 @@ class ControlViewSet(viewsets.ViewSet):
         plan_choices = [{'id': p.id, 'year': p.year, 'version': p.version, 'name': p.responsible_name,
                          'accepted': p.id in accepted_plan_ids,
                          'actions': [{'id': a.id, 'description': a.description, 'unit': a.unit,
-                                      'planned_quantity': a.planned_quantity, 'months': [m.month for m in a.schedule.all()]}
+                                      'planned_quantity': len(a.schedule.all()), 'months': [m.month for m in a.schedule.all()]}
                                      for a in p.actions.all() if a.is_active]} for p in plans]
         extensions = list(Extension.objects.filter(obligation_id__in=ids).order_by('-id').values(
             'id', 'obligation', 'reason', 'requested_until', 'status', 'granted_until', 'decision_note', 'created_at'))
@@ -164,18 +159,12 @@ class ControlViewSet(viewsets.ViewSet):
                            .values('person_id', 'person__username', 'department__name', 'supervisor__username',
                                    'effective_from', 'effective_until', 'reason', 'actor__username')[:500]) if user.is_superuser else []
         government, action_metrics = [], []
-        # No se suma ni promedia porcentajes de unidades diferentes. Los avances
-        # son incrementales y solo cuentan informes aceptados del mismo PAT.
-        totals = {}
         for item in obligations:
             if item.window.kind != 'report' or not item.submitted_at:
                 continue
             last_send = item.events.filter(action='submit').first()
             entries = last_send.snapshot.get('entries', []) if last_send and item.state == 'correction' else item.entries
             for entry in entries:
-                if entry.get('action') and item.state == 'accepted':
-                    key = (str(item.plan_id), entry['action'])
-                    totals[key] = totals.get(key, Decimal('0')) + Decimal(entry['realized'])
                 if entry.get('government_candidate'):
                     decision = item.government_decisions.filter(entry_id=entry['id'], version=item.version).first()
                     government.append({'obligation': item.id, 'version': item.version, 'entry_id': entry['id'],
@@ -189,15 +178,16 @@ class ControlViewSet(viewsets.ViewSet):
         for item in obligations:
             if item.window.kind != 'pat' or item.state != 'accepted':
                 continue
-            for a in item.plan.actions.filter(is_active=True).select_related('assessment__actor'):
-                realized = totals.get((str(item.plan_id), str(a.id)), Decimal('0'))
-                percent = (realized / a.planned_quantity * 100).quantize(Decimal('.01')) if a.planned_quantity else None
+            for a in item.plan.actions.filter(is_active=True).select_related('assessment__actor').prefetch_related('schedule'):
+                planned = len(a.schedule.all())
+                realized = accepted_realized(a)
+                percent = (Decimal(100) / planned * realized).quantize(Decimal('.01')) if planned else None
                 assessment = getattr(a, 'assessment', None)
                 action_metrics.append({'action': a.id, 'owner': item.owner.username, 'owner_id': item.owner_id,
                                        'owner_name': item.owner.get_full_name() or item.owner.username,
                                        'owner_role': item.owner.role, 'department': item.department.name,
                                        'year': item.window.year, 'description': a.description, 'unit': a.unit,
-                                       'planned': a.planned_quantity, 'realized': realized, 'percentage': percent,
+                                       'planned': planned, 'realized': realized, 'percentage': percent,
                                        'assessment': None if assessment is None else {
                                            'fulfilled': assessment.fulfilled, 'reason': assessment.reason,
                                            'version': assessment.version, 'actor': assessment.actor.username,

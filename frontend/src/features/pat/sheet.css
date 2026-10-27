@@ -26,8 +26,14 @@
 .sheet-actions .quantity-stack>div { display:flex; justify-content:center; align-items:center; padding:3px; }
 .sheet-actions .quantity-stack>div:first-child { border-bottom:1px solid #333; }
 .sheet-actions .quantity-stack input { min-height:28px; height:28px; }
-.sheet-actions td.scheduled { background:linear-gradient(to bottom,#69245f 50%,#fff 50%); }
-.sheet-actions input[type=checkbox] { width:16px; height:16px; margin:auto; accent-color:#69245f; padding:0; }
+.sheet-actions .month-cell { position:relative; padding:0; }
+.sheet-actions .month-stack { position:absolute; inset:0; display:grid; grid-template-rows:1fr 1fr; }
+.sheet-actions .month-half { display:flex; align-items:center; justify-content:center; min-height:0; margin:0; cursor:pointer; }
+.sheet-actions .planned-half { border-bottom:1px solid #333; }
+.sheet-actions .scheduled .planned-half { background:#69245f; }
+.sheet-actions .realized .realized-half { background:#05a8e3; }
+.sheet-actions .month-half input[type=checkbox] { display:block; width:16px; height:16px; min-width:16px; margin:0; accent-color:#69245f; padding:0; }
+.sheet-actions .realized-half input[type=checkbox] { accent-color:#087fae; }
 .sheet-actions .sheet-unavailable { font-size:11px; color:#6b6b6b; padding:12px 3px; }
 .sheet-actions .sheet-archive { min-height:28px; width:28px; height:28px; margin-top:5px; float:right; }
 .sheet-actions .pat-observation-row td { padding:12px 16px; text-align:left; background:#f7f9f8; }

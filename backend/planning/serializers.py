@@ -40,7 +40,7 @@ class PlannedActionSerializer(StrictInputMixin, serializers.ModelSerializer):
     """UUID opcional solo para actualizar acciones del mismo PAT; numero de servidor.
 
     months es una lista completa si se envia, no una operacion de anadir meses.
-    No se aceptan realizado/porcentaje: dependeran del Informe Trimestral futuro.
+    La fila de meses realizados solo se modifica mediante la evaluación anual.
     """
 
     id = serializers.UUIDField(required=False)
@@ -48,8 +48,8 @@ class PlannedActionSerializer(StrictInputMixin, serializers.ModelSerializer):
 
     class Meta:
         model = PlannedAction
-        fields = ['id', 'number', 'description', 'unit', 'planned_quantity', 'pide', 'cacei', 'seaes', 'months', 'is_active']
-        read_only_fields = ['number']
+        fields = ['id', 'number', 'description', 'unit', 'planned_quantity', 'realized_months', 'pide', 'cacei', 'seaes', 'months', 'is_active']
+        read_only_fields = ['number', 'planned_quantity', 'realized_months']
 
     def validate_months(self, value):
         """No confundir dos selecciones del mismo mes con dos actividades."""
@@ -60,6 +60,7 @@ class PlannedActionSerializer(StrictInputMixin, serializers.ModelSerializer):
     def to_representation(self, instance):
         result = super().to_representation(instance)
         result['months'] = [item.month for item in instance.schedule.all()]
+        result['planned_quantity'] = str(len(result['months']))
         return result
 
 
@@ -168,6 +169,23 @@ class EvaluationInput(StrictInputMixin, serializers.Serializer):
         child=serializers.CharField(max_length=2000, allow_blank=True), max_length=100)
     evaluation_causes = serializers.CharField(max_length=10000, allow_blank=True)
     next_year_decisions = serializers.CharField(max_length=10000, allow_blank=True)
+    realized_months = serializers.ListField(child=serializers.DictField(), max_length=200, required=False)
+
+    def validate_realized_months(self, value):
+        rows = []
+        ids = set()
+        for row in value:
+            if set(row) != {'action', 'months'}:
+                raise serializers.ValidationError('Cada fila requiere únicamente acción y meses realizados.')
+            action_id = serializers.UUIDField().run_validation(row['action'])
+            months = serializers.ListField(
+                child=serializers.IntegerField(min_value=1, max_value=12), max_length=12,
+            ).run_validation(row['months'])
+            if action_id in ids or len(months) != len(set(months)):
+                raise serializers.ValidationError('No repitas acciones ni meses realizados.')
+            ids.add(action_id)
+            rows.append({'action': action_id, 'months': sorted(months)})
+        return rows
 
     def validate_evaluation_achievements(self, value):
         for index, paragraph in enumerate(value, 1):

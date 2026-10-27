@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Check } from 'lucide-react';
 import { controlApi, dateLabel } from './api';
 
-/** Manual annual judgment: quantities inform Planeación but never make the decision. */
+/** Los meses informan el dictamen anual; Planeación toma la decisión final. */
 export default function ActionAssessmentPanel({ metrics, people = [], admin, busy, run }) {
   const [role, setRole] = useState('');
   const [personId, setPersonId] = useState('');
@@ -53,7 +53,7 @@ export default function ActionAssessmentPanel({ metrics, people = [], admin, bus
     {visibleMetrics.length ? <p><strong>{confirmed} de {visibleMetrics.length}</strong> acciones dictaminadas como cumplidas por Planeación. {pending} pendientes de dictamen o de revisión.</p>
       : <p className="empty">No hay acciones de PAT aceptados para esta selección.</p>}
     {!!visibleMetrics.length && <div className="table-scroll"><table className="records-table annual-assessment-table"><thead><tr>
-      <th>Persona / Área</th><th>Actividad</th><th>Unidad</th><th>Programado anual</th><th>Realizado aceptado</th><th>Avance numérico</th><th>Dictamen de Planeación</th>{admin && <th></th>}
+      <th>Persona / Área</th><th>Actividad</th><th>Unidad</th><th>Meses programados</th><th>Meses realizados</th><th>Avance por meses</th><th>Dictamen de Planeación</th>{admin && <th></th>}
     </tr></thead><tbody>{visibleMetrics.map((metric) => {
       const assessment = metric.assessment;
       const status = !assessment ? 'Pendiente' : assessment.stale ? 'Revisar nuevo avance' : assessment.fulfilled ? 'Cumplida' : 'No cumplida';
@@ -66,7 +66,7 @@ export default function ActionAssessmentPanel({ metrics, people = [], admin, bus
     })}</tbody></table></div>}
     {admin && current && <form className="annual-assessment-form" onSubmit={save}>
       <h3>Dictamen: {current.description}</h3>
-      <p>{current.owner} · Realizado aceptado: {current.realized} {current.unit}</p>
+      <p>{current.owner} · Meses realizados en la evaluación: {current.realized}</p>
       <label>¿Se cumplió la acción?<select value={fulfilled} onChange={(event) => setFulfilled(event.target.value)} required>
         <option value="">Seleccionar</option><option value="true">Sí, cumplida</option><option value="false">No cumplida</option>
       </select></label>

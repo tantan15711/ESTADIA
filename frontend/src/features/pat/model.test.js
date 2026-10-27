@@ -1,7 +1,7 @@
 /** Pruebas puras sin navegador ni cuenta; ejecutar con node --test. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fromServer, toPayload, newPlan, newAction, wordCount, inQuarter, institutionalDate, institutionalYear, achievementGuidance } from './model.js';
+import { fromServer, toPayload, newPlan, newAction, wordCount, inQuarter, monthProgress, institutionalDate, institutionalYear, achievementGuidance } from './model.js';
 
 test('el ejercicio institucional respeta la fecha de Ciudad de México', () => {
   assert.equal(institutionalYear(new Date('2027-01-01T03:00:00Z')), 2026);
@@ -45,19 +45,25 @@ test('payload excludes protected fields and keeps persisted UUIDs', () => {
   assert.equal(payload.actions[0].number, undefined);
   assert.equal(payload.actions[0].key, undefined);
   assert.equal(payload.actions[0].id, 'persisted-uuid');
-  assert.equal(payload.actions[0].planned_quantity, '2.50');
+  assert.equal(payload.actions[0].planned_quantity, undefined);
+  assert.equal(payload.actions[0].realized_months, undefined);
   assert.deepEqual(payload.actions[0].months, [1, 12]);
 });
-test('unsaved actions do not send temporary IDs and blank quantity stays null', () => {
+test('unsaved actions do not send temporary IDs or derived month counts', () => {
   const draft = newPlan({ username: 'worker' }); draft.actions = [newAction()];
   assert.equal(toPayload(draft).actions[0].id, undefined);
-  assert.equal(toPayload(draft).actions[0].planned_quantity, null);
+  assert.equal(toPayload(draft).actions[0].planned_quantity, undefined);
 });
-test('server null values become controlled inputs, and archives remain', () => {
+test('server month lists and archives remain usable', () => {
   const plan = fromServer({ actions: [{ id: 'one', is_active: false, planned_quantity: null }] });
-  assert.equal(plan.actions[0].planned_quantity, '');
+  assert.deepEqual(plan.actions[0].realized_months, []);
   assert.equal(plan.actions[0].key, 'one');
   assert.equal(plan.actions[0].is_active, false);
+});
+test('PAT month percentage follows programmed and manually realized months', () => {
+  assert.deepEqual(monthProgress({ months: [1, 2, 5, 7], realized_months: [2, 5, 7] }),
+    { planned: 4, realized: 3, percentage: 75 });
+  assert.equal(monthProgress({ months: [], realized_months: [] }).percentage, null);
 });
 test('quarter membership does not multiply activities or split targets', () => {
   const action = { months: [1, 2, 3, 4, 12] };

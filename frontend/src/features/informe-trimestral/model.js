@@ -31,7 +31,7 @@ export function newAction() {
     in_pat: '', // 'si' | 'no' | ''
     pat_action: '', // texto de la acción especificada en el PAT (o descripción de la que no está en el PAT)
     pat_action_id: '', // id de la acción del PAT; vacío si la acción no estaba en el PAT
-    unit: '', pat_annual: '', // unidad de medida y meta anual del PAT al momento de cargarla
+    unit: '', pat_annual: '', // unidad y meses anuales programados en el PAT al momento de cargarla
     description: '', planned: '', done: '', shortfall_reason: '', impact: '',
     highlight: '', // 'si' | 'no' | '' (destacar para informe de Gobierno)
     done_date: '', evidence_url: '',

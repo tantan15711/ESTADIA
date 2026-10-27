@@ -99,7 +99,7 @@ export function ActionBlock({ action, index, report, references = [], reviewIssu
         <textarea id={id('description')} rows={6} maxLength={10000} value={action.description} onChange={set('description')} />
       </label>
       <label htmlFor={id('planned')}>Programado (P){isPat ? ' *' : ''}
-        <small>{isPat ? `Meta del trimestre${action.unit ? ` (${action.unit})` : ''}. Meta anual en el PAT: ${action.pat_annual || 'sin capturar'}.` : 'Fuera del PAT: P = 0.'}</small>
+        <small>{isPat ? `Meta del trimestre${action.unit ? ` (${action.unit})` : ''}.` : 'Fuera del PAT: P = 0.'}</small>
         <input id={id('planned')} type="number" min="0" step="0.01" readOnly={!isPat} required={isPat} value={isPat ? action.planned : '0'} onChange={set('planned')} />
       </label>
       <label htmlFor={id('done')}>Realizado (R) *<small>Lo realizado en el trimestre{action.unit ? ` (${action.unit})` : ''}.</small>

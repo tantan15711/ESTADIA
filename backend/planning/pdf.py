@@ -1,8 +1,8 @@
 """Exportacion DP-RG.01 en carta horizontal, sin depender de Word instalado.
 
 La plantilla institucional es la referencia visual, no un motor de aprobaciones.
-Se imprime una instantanea guardada; las columnas Realizado/Avance permanecen
-vacias hasta implementar seguimiento. Los nombres al pie no constituyen firmas.
+Se imprime una instantánea guardada; los meses realizados se capturan durante
+la evaluación anual. Los nombres al pie no constituyen firmas.
 Platypus pagina textos y tablas extensos: nunca recorta datos para forzar dos hojas.
 """
 
@@ -27,6 +27,7 @@ LEFT, RIGHT = 52, 36
 WIDTH = PAGE_W - LEFT - RIGHT
 GRAY = colors.HexColor('#d9d9d9')
 PURPLE = colors.HexColor('#69245f')
+BLUE = colors.HexColor('#05a8e3')
 BODY = ParagraphStyle('PAT', fontName='Helvetica', fontSize=9, leading=11, splitLongWords=True)
 CENTER = ParagraphStyle('PAT center', parent=BODY, alignment=TA_CENTER)
 SMALL = ParagraphStyle('PAT small', parent=CENTER, fontSize=7, leading=9)
@@ -39,7 +40,7 @@ def paragraph(value='', style=BODY):
 
 
 def decimal_text(value):
-    return '' if value is None else format(value.normalize(), 'f')
+    return '' if value is None else format(Decimal(str(value)).normalize(), 'f')
 
 
 class RotatedUnit(Flowable):
@@ -142,8 +143,8 @@ def quantity_cell(planned, realized, height):
 def action_table(plan):
     """Encabezado agrupado y calendario de doce columnas; solo acciones activas.
 
-    Cada casilla coloreada representa programacion, no ejecucion. splitInRow
-    permite continuar una descripcion extensa en otra hoja sin perder texto.
+    Cada mes tiene dos mitades: programado arriba y realizado abajo.
+    splitInRow permite continuar texto extenso en otra hoja sin recortarlo.
     """
     widths = [58, 61, 60, 143] + [17] * 12 + [47, 66, WIDTH - 639]
     first = ['EJE / ESTRATEGIA PIDE', 'CAT / IND DE CAT CACEI', 'ÁMBITO / INDICADOR / CRITERIO SEAES', 'ACCIONES', 'CALENDARIO / MESES'] + [''] * 11 + ['META', '', 'AVANCE']
@@ -164,16 +165,17 @@ def action_table(plan):
     for index, a in enumerate(actions, 2):
         refs = [paragraph(getattr(a, f).code if getattr(a, f) else '', CENTER) for f in ['pide', 'cacei', 'seaes']]
         months = {m.month for m in a.schedule.all()}
-        quantity = decimal_text(a.planned_quantity)
-        actual = progress.get(a.number, {}).get('realized', Decimal('0'))
+        realized_months = set(a.realized_months or [])
+        quantity = len(months)
+        actual = len(realized_months)
         percentage = progress.get(a.number, {}).get('percentage')
         height = max(62, min(240, stringWidth(a.unit or '', CENTER.fontName, CENTER.fontSize) + 12))
         body_heights.append(height)
         rows.append(refs + [paragraph(a.description)] + [paragraph('') for _ in range(12)]
-                    + [RotatedUnit(a.unit), quantity_cell(quantity, decimal_text(actual), height),
+                    + [RotatedUnit(a.unit), quantity_cell(quantity, actual, height),
                        paragraph(f'{decimal_text(percentage)}%' if percentage is not None else '', CENTER)])
-        for m in months:
-            styles.append(('BACKGROUND', (m + 3, index), (m + 3, index), scheduled_background))
+        for m in range(1, 13):
+            styles.append(('BACKGROUND', (m + 3, index), (m + 3, index), month_background(m in months, m in realized_months)))
     if not actions:
         rows.append([paragraph('') for _ in range(19)])
         body_heights.append(62)
@@ -183,15 +185,20 @@ def action_table(plan):
     return result
 
 
-def scheduled_background(table, c, x, y, width, height):
-    """Mitad superior programada, mitad inferior de realizado sin datos todavia."""
-    c.saveState()
-    c.setFillColor(PURPLE)
-    c.rect(x, y, width, height / 2, stroke=0, fill=1)
-    c.setStrokeColor(colors.black)
-    c.setLineWidth(.5)
-    c.line(x, y + height / 2, x + width, y + height / 2)
-    c.restoreState()
+def month_background(planned, realized):
+    def draw(table, c, x, y, width, height):
+        c.saveState()
+        if planned:
+            c.setFillColor(PURPLE)
+            c.rect(x, y, width, height / 2, stroke=0, fill=1)
+        if realized:
+            c.setFillColor(BLUE)
+            c.rect(x, y + height / 2, width, height / 2, stroke=0, fill=1)
+        c.setStrokeColor(colors.black)
+        c.setLineWidth(.5)
+        c.line(x, y + height / 2, x + width, y + height / 2)
+        c.restoreState()
+    return draw
 
 
 def name_block(plan):

@@ -19,8 +19,8 @@ export function institutionalDate(date = new Date()) {
 
 /** Los IDs temporales son exclusivamente de React; nunca se envian como UUID de BD. */
 export function newAction() {
-  return { key: `new-${crypto.randomUUID()}`, description: '', unit: '', planned_quantity: '',
-    pide: '', cacei: '', seaes: '', months: [], is_active: true };
+  return { key: `new-${crypto.randomUUID()}`, description: '', unit: '',
+    pide: '', cacei: '', seaes: '', months: [], realized_months: [], is_active: true };
 }
 
 export function newPlan(user, assignedPeriod = null) {
@@ -36,23 +36,28 @@ export function newPlan(user, assignedPeriod = null) {
 /** Convierte null de BD en cadena vacia para que los inputs permanezcan controlados. */
 export function fromServer(plan) {
   return { ...plan, actions: plan.actions.map((a) => ({ ...a, key: a.id,
-    planned_quantity: a.planned_quantity ?? '', pide: a.pide ?? '', cacei: a.cacei ?? '', seaes: a.seaes ?? '' })) };
+    realized_months: a.realized_months || [], pide: a.pide ?? '', cacei: a.cacei ?? '', seaes: a.seaes ?? '' })) };
 }
 
 /**
- * Lista blanca: no reenviar owner, department, numero, estado ni campos calculados.
- * La meta decimal viaja como texto para no introducir redondeos de punto flotante.
+ * Lista blanca: la cantidad programada se deriva de los meses en Django.
+ * Los meses realizados viajan exclusivamente en el guardado de evaluación.
  */
 export function toPayload(plan) {
   return {
     year: Number(plan.year),
     actions: plan.actions.map((a) => ({ ...(a.id ? { id: a.id } : {}),
       description: a.description, unit: a.unit,
-      planned_quantity: a.planned_quantity === '' ? null : a.planned_quantity,
       pide: a.pide || null, cacei: a.cacei || null, seaes: a.seaes || null,
       months: [...a.months].sort((a, b) => a - b), is_active: a.is_active,
     })),
   };
+}
+
+export function monthProgress(action) {
+  const planned = action.months?.length || 0;
+  const realized = action.realized_months?.length || 0;
+  return { planned, realized, percentage: planned ? Math.round((100 / planned) * realized * 100) / 100 : null };
 }
 
 export function wordCount(text) {

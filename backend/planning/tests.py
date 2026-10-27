@@ -41,7 +41,7 @@ class PatTests(TestCase):
 
     def create(self, **extra):
         payload = {'year': 2027, 'responsible_name': 'Responsable de prueba', 'actions': [
-            {'description': 'Actividad de prueba', 'unit': 'Eventos', 'planned_quantity': '2.00',
+            {'description': 'Actividad de prueba', 'unit': 'Eventos',
              'months': [1, 3, 4], 'pide': str(self.pide.id)},
         ], **extra}
         response = self.client.post('/api/v1/annual-plans/', payload, format='json')
@@ -110,6 +110,7 @@ class PatTests(TestCase):
         self.assertEqual(str(plan['department']), str(self.department.id))
         self.assertEqual(plan['document_code'], 'DP-RG.01')
         self.assertEqual(plan['actions'][0]['months'], [1, 3, 4])
+        self.assertEqual(plan['actions'][0]['planned_quantity'], '3')
         self.assertEqual(plan['actions'][0]['number'], 1)
         self.assertEqual(ActionMonth.objects.count(), 3)
         self.assertEqual(PlanEvent.objects.get().action, 'created')
@@ -274,7 +275,7 @@ class PatTests(TestCase):
         self.assertEqual(r.data['version'], 2)
         self.assertEqual(r.data['actions'][0]['id'], action_id)
         self.assertEqual(r.data['actions'][0]['months'], [12])
-        self.assertEqual(r.data['actions'][0]['planned_quantity'], '2.00')
+        self.assertEqual(r.data['actions'][0]['planned_quantity'], '1')
 
     def test_stale_version_cannot_change_children_or_create_audit(self):
         plan = self.create()

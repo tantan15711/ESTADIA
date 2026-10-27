@@ -1,6 +1,6 @@
 import { Fragment } from 'react';
 import { Archive } from 'lucide-react';
-import { MONTHS } from './model';
+import { MONTHS, monthProgress } from './model';
 
 /** Controles en el orden DP-RG.01. En movil solo la hoja se desplaza horizontalmente. */
 export function SheetHeader() {
@@ -18,23 +18,24 @@ export function GeneralFields({ draft, department, onChange, disabled, repeated 
   </div></fieldset>;
 }
 
-export function ActionTable({ actions, references, progress = [], disabled, reviewIssues = {}, reviewable = false, reviewNotes = {}, reviewBusy = false, onReviewNoteChange, onChange, onArchive }) {
+export function ActionTable({ actions, references, disabled, canEvaluate = false, reviewIssues = {}, reviewable = false, reviewNotes = {}, reviewBusy = false, onReviewNoteChange, onChange, onEvaluationMonthChange, onArchive }) {
   return <table className="sheet-actions"><colgroup><col className="alignment-col" span="3" /><col className="action-col" /><col className="month-col" span="12" /><col className="unit-col" /><col className="quantity-col" /><col className="progress-col" /></colgroup><thead>
     <tr><th rowSpan="2">EJE / ESTRATEGIA PIDE</th><th rowSpan="2">CAT / IND DE CAT CACEI</th><th rowSpan="2">ÁMBITO / INDICADOR / CRITERIO SEAES</th><th rowSpan="2">ACCIONES</th><th colSpan="12">CALENDARIO / MESES</th><th colSpan="2">META</th><th>AVANCE</th></tr>
     <tr>{MONTHS.map((m) => <th key={m} title={m}>{m[0]}</th>)}<th>Unidad<br />de<br />medida</th><th>Programado / Realizado</th><th>Porcentaje de cumplimiento</th></tr>
   </thead><tbody>{actions.map((a, index) => {
-    const reported = progress.find((row) => row.number === a.number);
-    const realized = reported?.realized ?? 0;
-    const percentage = reported?.percentage ?? (Number(a.planned_quantity) > 0 ? 0 : null);
+    const { planned, realized, percentage } = monthProgress(a);
     return <Fragment key={a.key}><tr aria-label={`Acción ${a.number || index + 1}`}>
     {['pide', 'cacei', 'seaes'].map((key) => <td key={key}><select aria-label={`${key.toUpperCase()} acción ${index + 1}`} disabled={disabled} value={a[key]} onChange={(e) => onChange(a.key, { ...a, [key]: e.target.value })}>
       <option value="">---</option>{references.filter((r) => r.framework === key.toUpperCase() && (r.is_active || r.id === a[key])).map((r) => <option key={r.id} value={r.id} disabled={!r.is_active} title={`${r.label} (${r.edition})`}>{r.code}</option>)}
     </select></td>)}
     <td><textarea aria-label="Acción" value={a.description} maxLength={5000} rows={5} disabled={disabled} onChange={(e) => onChange(a.key, { ...a, description: e.target.value })} />{!disabled && <button type="button" className="icon-button sheet-archive" title="Archivar acción" aria-label="Archivar acción" onClick={() => onArchive(a)}><Archive size={15} /></button>}</td>
-    {MONTHS.map((m, i) => <td key={m} className={a.months.includes(i + 1) ? 'scheduled' : ''}><input type="checkbox" aria-label={m} title={`${m}: acción ${a.number || index + 1}`} checked={a.months.includes(i + 1)} disabled={disabled} onChange={() => onChange(a.key, { ...a, months: a.months.includes(i + 1) ? a.months.filter((v) => v !== i + 1) : [...a.months, i + 1].sort((x, y) => x - y) })} /></td>)}
+    {MONTHS.map((m, i) => <td key={m} className="month-cell"><div className={`month-stack${a.months.includes(i + 1) ? ' scheduled' : ''}${a.realized_months?.includes(i + 1) ? ' realized' : ''}`}>
+      <label className="month-half planned-half" title={`${m}: programado en acción ${a.number || index + 1}`}><input type="checkbox" aria-label={`${m} programado, acción ${a.number || index + 1}`} checked={a.months.includes(i + 1)} disabled={disabled} onChange={() => onChange(a.key, { ...a, months: a.months.includes(i + 1) ? a.months.filter((v) => v !== i + 1) : [...a.months, i + 1].sort((x, y) => x - y) })} /></label>
+      <label className="month-half realized-half" title={`${m}: realizado en evaluación de acción ${a.number || index + 1}`}><input type="checkbox" aria-label={`${m} realizado, acción ${a.number || index + 1}`} checked={a.realized_months?.includes(i + 1) || false} disabled={!canEvaluate} onChange={() => onEvaluationMonthChange(a.key, i + 1)} /></label>
+    </div></td>)}
     <td className="unit-cell"><textarea aria-label="Unidad de medida" value={a.unit} maxLength={150} disabled={disabled} onChange={(e) => onChange(a.key, { ...a, unit: e.target.value })} /></td>
-    <td className="quantity-cell"><div className="quantity-stack"><div><input aria-label="Meta anual programada" type="number" min="0" max="9999999999.99" step="0.01" value={a.planned_quantity} disabled={disabled} onChange={(e) => onChange(a.key, { ...a, planned_quantity: e.target.value })} /></div><div title="Cantidad registrada en informes aceptados">{Number(realized)}</div></div></td>
-    <td title="Porcentaje numérico de informes aceptados; Planeación determina el cumplimiento final">{percentage === null ? '' : `${Number(percentage)}%`}</td>
+    <td className="quantity-cell"><div className="quantity-stack"><div title="Meses programados">{planned}</div><div title="Meses realizados en la evaluación anual">{realized}</div></div></td>
+    <td title="(100 / meses programados) × meses realizados; Planeación determina el cumplimiento final">{percentage === null ? '' : `${percentage}%`}</td>
   </tr>{(reviewable || reviewIssues[String(a.id)]) && <tr className="pat-observation-row"><td colSpan="19">
     {reviewIssues[String(a.id)] && <p className="error">Corrección solicitada para la acción {a.number || index + 1}: {reviewIssues[String(a.id)]}</p>}
     {reviewable && <label htmlFor={`pat-observation-${a.id}`}>Observación para la acción {a.number || index + 1}<textarea id={`pat-observation-${a.id}`} maxLength={3000} value={reviewNotes[String(a.id)] || ''} disabled={reviewBusy} onChange={(e) => onReviewNoteChange(String(a.id), e.target.value)} /></label>}

@@ -141,8 +141,8 @@ class AnnualPlanViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
     def quarterly_source(self, request, pk=None):
         """Recupera una vez cada accion activa con al menos un mes del trimestre.
 
-        planned_quantity sigue siendo ANUAL. No inferir una meta trimestral
-        dividiendola entre meses; esa regla y el seguimiento estan pendientes.
+        El programado del PAT es el número anual de meses seleccionados;
+        no se divide en metas de unidades trimestrales.
         """
         plan = self.get_object()
         quarter = parse_integer(request.query_params.get('quarter'), 'quarter', 1, 4)

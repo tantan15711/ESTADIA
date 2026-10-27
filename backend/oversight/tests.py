@@ -103,6 +103,9 @@ class ControlTests(TestCase):
         report.submitted_at = self.now
         report.entries = self.entries()
         report.save()
+        # El informe aceptado no marca meses; eso ocurre en la evaluación del PAT.
+        self.activity.realized_months = [timezone.localdate().month]
+        self.activity.save(update_fields=['realized_months'])
         metric = self.client.get('/api/v1/control/').data['action_metrics'][0]
         self.assertTrue(metric['assessment']['stale'])
         second = self.post(path, {'version': 1, 'fulfilled': False, 'reason': 'Resultado insuficiente'}, self.admin)
@@ -131,7 +134,8 @@ class ControlTests(TestCase):
         self.item.save()
         url = f'/api/v1/annual-plans/{self.plan.pk}/evaluation/'
         payload = {'version': self.plan.version, 'evaluation_achievements': ['Meta cumplida'],
-                   'evaluation_causes': '', 'next_year_decisions': 'Continuar'}
+                   'evaluation_causes': '', 'next_year_decisions': 'Continuar',
+                   'realized_months': [{'action': str(self.activity.pk), 'months': [timezone.localdate().month]}]}
         self.client.force_authenticate(self.worker)
         self.assertEqual(self.client.post(url, payload, format='json').status_code, 403)
         self.window.evaluation_open = True
@@ -149,10 +153,45 @@ class ControlTests(TestCase):
         response = self.client.post(url, payload, format='json')
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data['evaluation_year'], self.year)
-        self.assertEqual(response.data['evaluation_progress'][0]['percentage'], 50)
+        self.assertEqual(response.data['evaluation_progress'][0]['percentage'], 100)
+        self.assertEqual(response.data['actions'][0]['realized_months'], [timezone.localdate().month])
         self.assertEqual(self.client.post(url, payload, format='json').status_code, 409)
         self.assertEqual(AnnualPlan.objects.get(pk=self.plan.pk).evaluation_causes, '')
         self.assertEqual(report.state, 'accepted')
+
+    def test_pat_month_evaluation_uses_manual_marks_and_ignores_old_unit_goal(self):
+        self.item.state = 'accepted'
+        self.item.save(update_fields=['state'])
+        self.window.evaluation_open = True
+        self.window.save(update_fields=['evaluation_open'])
+        self.activity.planned_quantity = 52
+        self.activity.save(update_fields=['planned_quantity'])
+        self.activity.schedule.all().delete()
+        for month in [1, 2, 5, 7]:
+            ActionMonth.objects.create(action=self.activity, month=month)
+        ReportingWindow.objects.create(kind='report', year=self.year, quarter=4,
+            opens_at=self.now-timedelta(days=1), closes_at=self.now+timedelta(days=1),
+            evaluation_date=timezone.localdate()).obligations.create(
+                owner=self.worker, department=self.area, supervisor=self.boss,
+                plan=self.plan, state='accepted', entries=[{'action': str(self.activity.pk), 'realized': '52'}])
+        self.client.force_authenticate(self.worker)
+        url = f'/api/v1/annual-plans/{self.plan.pk}/evaluation/'
+        payload = {'version': self.plan.version, 'evaluation_achievements': [],
+                   'evaluation_causes': '', 'next_year_decisions': '',
+                   'realized_months': [{'action': str(self.activity.pk), 'months': [2, 5, 7]}]}
+        for months in ([2, 2], [13]):
+            invalid = {**payload, 'realized_months': [{'action': str(self.activity.pk), 'months': months}]}
+            self.assertEqual(self.client.post(url, invalid, format='json').status_code, 400)
+        self.assertEqual(self.plan.version, AnnualPlan.objects.get(pk=self.plan.pk).version)
+        saved = self.client.post(url, payload, format='json')
+        self.assertEqual(saved.status_code, 200, saved.data)
+        self.assertEqual(saved.data['actions'][0]['planned_quantity'], '4')
+        self.assertEqual(saved.data['actions'][0]['realized_months'], [2, 5, 7])
+        self.assertEqual(saved.data['evaluation_progress'][0]['percentage'], 75)
+        metric = self.client.get('/api/v1/control/', format='json').data['action_metrics'][0]
+        self.assertEqual(metric['planned'], 4)
+        self.assertEqual(metric['realized'], 3)
+        self.assertEqual(metric['percentage'], 75)
 
     def test_deadline_extension_and_audit(self):
         self.window.opens_at = self.now-timedelta(days=3)
@@ -535,7 +574,7 @@ class ControlTests(TestCase):
         self.assertEqual(self.change('approve', self.admin, item=item).status_code, 200)
         self.client.force_authenticate(self.admin)
         data = self.client.get('/api/v1/control/').data
-        self.assertEqual(data['action_metrics'][0]['percentage'], 50)
+        self.assertEqual(data['action_metrics'][0]['percentage'], 0)
         candidate = data['government'][0]
         self.assertIsNone(candidate['decision'])
         decision = {'obligation': item.id, 'version': candidate['version'], 'entry_id': candidate['entry_id'], 'suitable': False, 'reason': 'Actividad interna'}
@@ -797,7 +836,7 @@ class ControlTests(TestCase):
         row = next(item for item in data['obligations'] if item['id'] == report.pk)
         self.assertEqual(row['approved_by_role'], 'Auxiliar de Planeación')
         self.assertEqual(len(row['submissions']), 2)
-        self.assertEqual(data['action_metrics'][0]['percentage'], 50)
+        self.assertEqual(data['action_metrics'][0]['percentage'], 0)
         self.assertEqual(len(data['government']), 1)
         candidate = data['government'][0]
         self.assertTrue(candidate['can_decide'])

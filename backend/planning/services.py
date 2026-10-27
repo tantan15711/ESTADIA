@@ -50,37 +50,37 @@ def evaluation_status(plan, user):
 
 
 def evaluation_progress(plan):
-    """Suma cantidades de informes aceptados; no promedia unidades incompatibles."""
-    from oversight.models import Obligation
-    realized = {}
-    reports = Obligation.objects.filter(plan=plan, owner=plan.owner, window__kind='report',
-                                        window__year=plan.year, state='accepted')
-    for report in reports:
-        for entry in report.entries:
-            action_id = entry.get('action')
-            if action_id:
-                realized[action_id] = realized.get(action_id, Decimal('0')) + Decimal(str(entry['realized']))
+    """Avance del PAT por meses: (100 / meses programados) * meses realizados."""
     result = []
-    for action in plan.actions.filter(is_active=True).order_by('number'):
-        total = realized.get(str(action.pk), Decimal('0'))
-        percent = (total / action.planned_quantity * 100).quantize(Decimal('.01')) if action.planned_quantity else None
+    for action in plan.actions.filter(is_active=True).prefetch_related('schedule').order_by('number'):
+        planned = action.schedule.count()
+        realized_months = sorted(set(action.realized_months or []))
+        realized = len(realized_months)
+        percent = (Decimal(100) / planned * realized).quantize(Decimal('.01')) if planned else None
         result.append({'number': action.number, 'description': action.description, 'unit': action.unit,
-                       'planned': action.planned_quantity, 'realized': total, 'percentage': percent})
+                       'planned': planned, 'realized': realized, 'realized_months': realized_months,
+                       'percentage': percent})
     return result
 
 
 @transaction.atomic
 def evaluate_plan(plan, validated, user):
-    """Escribe solo narrativas de evaluación, preservando el PAT oficial y su auditoría."""
+    """Guarda narrativas y meses realizados sin reabrir la planeación aceptada."""
     current = AnnualPlan.objects.select_for_update().get(pk=plan.pk)
     allowed, reason = evaluation_status(current, user)
     if not allowed:
         raise PermissionDenied(reason)
     expected = validated.pop('version')
+    month_rows = validated.pop('realized_months', [])
+    valid_actions = set(current.actions.filter(is_active=True).values_list('id', flat=True))
+    if any(row['action'] not in valid_actions for row in month_rows):
+        raise ValidationError('Solo puedes evaluar acciones activas de este PAT.')
     updated = AnnualPlan.objects.filter(pk=current.pk, version=expected).update(
         **validated, version=F('version') + 1, updated_at=timezone.now())
     if not updated:
         raise Conflict()
+    for row in month_rows:
+        PlannedAction.objects.filter(pk=row['action'], plan=current).update(realized_months=row['months'])
     current.refresh_from_db()
     PlanEvent.objects.create(plan=current, actor=user, action='evaluated', version=current.version)
     return current
@@ -113,6 +113,8 @@ def sync_actions(plan, entries):
             item.schedule.exclude(month__in=months).delete()
             present = set(item.schedule.values_list('month', flat=True))
             ActionMonth.objects.bulk_create([ActionMonth(action=item, month=m) for m in months if m not in present])
+            item.planned_quantity = len(months)
+            item.save(update_fields=['planned_quantity'])
     plan.actions.exclude(pk__in=kept).update(is_active=False)
 
 

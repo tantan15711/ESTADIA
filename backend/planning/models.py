@@ -99,7 +99,7 @@ class AnnualPlan(models.Model):
 
 
 class PlannedAction(models.Model):
-    """Accion estable con meta ANUAL; no se reparte entre meses automaticamente."""
+    """Acción estable: meses programados y meses realizados en evaluación anual."""
 
     id = models.UUIDField('Identificador', primary_key=True, default=uuid.uuid4, editable=False)
     plan = models.ForeignKey(AnnualPlan, verbose_name='PAT', on_delete=models.PROTECT, related_name='actions')
@@ -108,6 +108,7 @@ class PlannedAction(models.Model):
     unit = models.CharField('Unidad de medida', max_length=150, blank=True)
     planned_quantity = models.DecimalField('Cantidad programada', max_digits=12, decimal_places=2, null=True, blank=True,
                                           validators=[MinValueValidator(0)])
+    realized_months = models.JSONField('Meses realizados en la evaluación', default=list, blank=True)
     pide = models.ForeignKey(AlignmentReference, null=True, blank=True, verbose_name='PIDE', on_delete=models.PROTECT, related_name='pide_actions')
     cacei = models.ForeignKey(AlignmentReference, null=True, blank=True, verbose_name='CACEI', on_delete=models.PROTECT, related_name='cacei_actions')
     seaes = models.ForeignKey(AlignmentReference, null=True, blank=True, verbose_name='SEAES', on_delete=models.PROTECT, related_name='seaes_actions')
