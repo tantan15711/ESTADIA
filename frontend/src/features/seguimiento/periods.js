@@ -17,7 +17,6 @@ export function nextWindowPeriod(windows = []) {
 export function nextAssignedPeriod(obligations = [], ownerId, kind) {
   return obligations.filter((item) => item.kind === kind && String(item.owner) === String(ownerId)
     && item.year >= FIRST_EXERCISE_YEAR && item.state === 'draft'
-    && (kind !== 'report' || item.year > FIRST_EXERCISE_YEAR || item.quarter === 4)
     && (kind === 'pat' ? !item.plan : !item.source_record))
     .sort((a, b) => a.year - b.year || a.quarter - b.quarter)[0] || null;
 }

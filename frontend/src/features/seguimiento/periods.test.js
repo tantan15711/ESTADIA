@@ -22,5 +22,13 @@ test('la captura usa la primera obligación pendiente propia sin documento', () 
     { kind: 'report', owner: 1, year: 2026, quarter: 4, state: 'draft' },
     { kind: 'report', owner: 1, year: 2027, quarter: 1, state: 'draft' },
   ];
-  assert.equal(nextAssignedPeriod(rows, 1, 'report').quarter, 4);
+  assert.equal(nextAssignedPeriod(rows, 1, 'report').quarter, 3);
+});
+
+test('un T1 aceptado permite abrir el T2 de 2026 que Planeación asignó', () => {
+  const rows = [
+    { kind: 'report', owner: 9, year: 2026, quarter: 1, state: 'accepted', source_record: 'enviado' },
+    { kind: 'report', owner: 9, year: 2026, quarter: 2, state: 'draft', source_record: null },
+  ];
+  assert.equal(nextAssignedPeriod(rows, 9, 'report').quarter, 2);
 });
