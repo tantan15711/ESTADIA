@@ -21,10 +21,7 @@ class WindowInput(StrictInputMixin, serializers.ModelSerializer):
             raise serializers.ValidationError('PAT y evaluación usan periodo 0; informes, trimestres 1 a 4.')
         if data['opens_at'] >= data['closes_at']:
             raise serializers.ValidationError('El cierre debe ser posterior a la apertura.')
-        if data['kind'] == 'pat':
-            if not data.get('evaluation_date'):
-                raise serializers.ValidationError({'evaluation_date': 'Indica la fecha de evaluación del PAT.'})
-        else:
+        if data['kind'] != 'pat':
             data['evaluation_date'] = None
         if data.get('evaluation_open') and data['kind'] != 'pat':
             raise serializers.ValidationError('La evaluación anual solo se habilita en un periodo PAT.')

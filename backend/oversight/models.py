@@ -33,7 +33,6 @@ class ReportingWindow(models.Model):
             models.CheckConstraint(condition=models.Q(closes_at__gt=models.F('opens_at')), name='oversight_window_order'),
             models.CheckConstraint(condition=models.Q(year__gte=2000, year__lte=2100), name='oversight_window_year'),
             models.CheckConstraint(condition=models.Q(kind__in=['pat', 'evaluation'], quarter=0) | models.Q(kind='report', quarter__gte=1, quarter__lte=4), name='oversight_window_quarter'),
-            models.CheckConstraint(condition=~models.Q(kind='pat') | models.Q(evaluation_date__isnull=False), name='oversight_pat_evaluation_date'),
         ]
 
     def __str__(self):

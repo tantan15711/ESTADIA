@@ -719,12 +719,10 @@ class ControlTests(TestCase):
         data = {'kind': 'pat', 'year': self.year + 1, 'quarter': 0,
                 'opens_at': (self.now - timedelta(days=1)).isoformat(),
                 'closes_at': (self.now + timedelta(days=2)).isoformat(),
-                'evaluation_date': timezone.localdate().isoformat(),
                 'enabled': True}
-        self.assertEqual(self.post('windows', {key: value for key, value in data.items()
-                                               if key != 'evaluation_date'}, self.admin).status_code, 400)
         window = self.post('windows', data, self.admin)
         self.assertEqual(window.status_code, 200, window.data)
+        self.assertIsNone(window.data['evaluation_date'])
         self.assertFalse(Obligation.objects.filter(window_id=window.data['id']).exists())
         edited = self.post('windows', {**data, 'id': window.data['id'], 'version': 1,
                                        'closes_at': (self.now + timedelta(days=3)).isoformat()}, self.admin)
