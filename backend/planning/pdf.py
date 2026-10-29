@@ -1,8 +1,7 @@
 """Exportacion DP-RG.01 en carta horizontal, sin depender de Word instalado.
 
 La plantilla institucional es la referencia visual, no un motor de aprobaciones.
-Se imprime una instantánea guardada; los meses realizados se capturan durante
-la evaluación anual. Los nombres al pie no constituyen firmas.
+Los meses realizados proceden de informes aceptados. Los nombres al pie no constituyen firmas.
 Platypus pagina textos y tablas extensos: nunca recorta datos para forzar dos hojas.
 """
 
@@ -165,9 +164,10 @@ def action_table(plan):
     for index, a in enumerate(actions, 2):
         refs = [paragraph(getattr(a, f).code if getattr(a, f) else '', CENTER) for f in ['pide', 'cacei', 'seaes']]
         months = {m.month for m in a.schedule.all()}
-        realized_months = set(a.realized_months or [])
+        action_progress = progress.get(a.number, {})
+        realized_months = set(action_progress.get('realized_months', []))
         quantity = len(months)
-        actual = len(realized_months)
+        actual = action_progress.get('realized', 0)
         percentage = progress.get(a.number, {}).get('percentage')
         height = max(62, min(240, stringWidth(a.unit or '', CENTER.fontName, CENTER.fontSize) + 12))
         body_heights.append(height)

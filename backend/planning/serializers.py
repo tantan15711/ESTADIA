@@ -116,6 +116,17 @@ class AnnualPlanSerializer(StrictInputMixin, serializers.ModelSerializer):
     def get_evaluation_progress(self, obj) -> list:
         return evaluation_progress(obj) if self.context['view'].action in {'retrieve', 'evaluation'} else []
 
+    def to_representation(self, instance):
+        result = super().to_representation(instance)
+        if self.context['view'].action in {'retrieve', 'evaluation'}:
+            from .services import accepted_action_progress
+            progress = accepted_action_progress(instance)
+            for action in result['actions']:
+                values = progress.get(str(action['id']), {'realized': 0, 'realized_months': []})
+                action['realized_months'] = values['realized_months']
+                action['realized_count'] = values['realized']
+        return result
+
     def get_review_feedback(self, obj) -> dict | None:
         item = obj.obligations.filter(window__kind='pat', state='correction').first()
         if not item:
@@ -169,24 +180,6 @@ class EvaluationInput(StrictInputMixin, serializers.Serializer):
         child=serializers.CharField(max_length=2000, allow_blank=True), max_length=100)
     evaluation_causes = serializers.CharField(max_length=10000, allow_blank=True)
     next_year_decisions = serializers.CharField(max_length=10000, allow_blank=True)
-    realized_months = serializers.ListField(child=serializers.DictField(), max_length=200, required=False)
-
-    def validate_realized_months(self, value):
-        rows = []
-        ids = set()
-        for row in value:
-            if set(row) != {'action', 'months'}:
-                raise serializers.ValidationError('Cada fila requiere únicamente acción y meses realizados.')
-            action_id = serializers.UUIDField().run_validation(row['action'])
-            months = serializers.ListField(
-                child=serializers.IntegerField(min_value=1, max_value=12), max_length=12,
-            ).run_validation(row['months'])
-            if action_id in ids or len(months) != len(set(months)):
-                raise serializers.ValidationError('No repitas acciones ni meses realizados.')
-            ids.add(action_id)
-            rows.append({'action': action_id, 'months': sorted(months)})
-        return rows
-
     def validate_evaluation_achievements(self, value):
         for index, paragraph in enumerate(value, 1):
             if len(paragraph.split()) > 100:

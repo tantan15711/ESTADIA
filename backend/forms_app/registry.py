@@ -30,6 +30,8 @@ INFORME_ACTION = {
         # Vínculo con la acción del PAT: permite comparar lo planeado contra lo realizado en el año.
         'pat_action_id': _text(64, 'Identificador de la acción del PAT'),
         'unit': _text(150, 'Unidad de medida'), 'pat_annual': _text(30, 'Meta anual del PAT'),
+        'scheduled_month': _text(2, 'Mes programado de la actividad'),
+        'completion': {**YES_NO, 'title': 'Cumplido o incumplido'},
         'description': _text(10000, 'Descripción de actividades'),
         'planned': _text(20, 'Programado'), 'done': _text(20, 'Realizado'),
         'shortfall_reason': _text(5000, 'Justificación de incumplimiento'),
@@ -55,7 +57,7 @@ FORM_DEFINITIONS = [
     {
         # Esquema 3: identificadores estables para enlazar acciones con la revisión oficial.
         'code': 'informe-trimestral', 'name': 'Informe Trimestral',
-        'periods_per_year': 4, 'schema_version': 3,
+        'periods_per_year': 4, 'schema_version': 4,
         'data_schema': {'type': 'object', 'properties': {
             # Claves del esquema 1: se conservan porque seguimiento/ y los borradores previos las usan.
             'area_trabajo': {'type': 'string', 'maxLength': 150, 'title': 'Área de trabajo'},
@@ -69,7 +71,8 @@ FORM_DEFINITIONS = [
             'approved_by': _text(150, 'Vo.Bo.'),
             'received_date': _text(10, 'Fecha de recepción'),
             'pat_plan_id': _text(64, 'PAT del que se cargaron las acciones'),
-            'actions': {'type': 'array', 'maxItems': 50, 'title': 'Acciones', 'items': INFORME_ACTION},
+            'reporting_mode': {'type': 'string', 'enum': ['monthly'], 'title': 'Seguimiento por mes programado'},
+            'actions': {'type': 'array', 'maxItems': 1000, 'title': 'Acciones', 'items': INFORME_ACTION},
             'observaciones': NOTES,
         }, 'additionalProperties': False},
     },

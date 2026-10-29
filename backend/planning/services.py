@@ -62,13 +62,57 @@ def evaluation_status(plan, user):
     return True, ''
 
 
+def accepted_action_progress(plan):
+    """Cumplimientos de meses programados respaldados por informes aceptados."""
+    from oversight.models import Obligation
+    actions = {str(action.pk): action for action in plan.actions.filter(is_active=True).prefetch_related('schedule')}
+    credited = {key: set() for key in actions}
+    performed = {key: set() for key in actions}
+    reports = Obligation.objects.filter(plan=plan, owner=plan.owner, window__kind='report',
+                                        window__year=plan.year, state='accepted').select_related('window').order_by('window__quarter')
+    for report in reports:
+        for entry in report.entries:
+            key = str(entry.get('action') or '')
+            action = actions.get(key)
+            if not action:
+                continue
+            try:
+                amount = int(Decimal(str(entry.get('realized', 0))))
+            except (ValueError, TypeError, ArithmeticError):
+                continue
+            if amount <= 0:
+                continue
+            scheduled = entry.get('scheduled_month')
+            if scheduled:
+                try:
+                    scheduled = int(scheduled)
+                except (ValueError, TypeError):
+                    continue
+                if scheduled in {m.month for m in action.schedule.all()}:
+                    credited[key].add(scheduled)
+            else:
+                # La cifra histórica medía unidades, no meses. Una sola fecha
+                # permite inferir como máximo un cumplimiento por informe.
+                available = [m.month for m in action.schedule.all()
+                             if (m.month - 1) // 3 + 1 == report.window.quarter and m.month not in credited[key]]
+                credited[key].update(available[:1])
+            date = entry.get('performed_on')
+            if date and str(date)[:4] == str(plan.year):
+                try:
+                    performed[key].add(int(str(date)[5:7]))
+                except ValueError:
+                    pass
+    return {key: {'realized': len(credited[key]), 'realized_months': sorted(performed[key])} for key in actions}
+
+
 def evaluation_progress(plan):
     """Avance del PAT por meses: (100 / meses programados) * meses realizados."""
     result = []
+    accepted = accepted_action_progress(plan)
     for action in plan.actions.filter(is_active=True).prefetch_related('schedule').order_by('number'):
         planned = action.schedule.count()
-        realized_months = sorted(set(action.realized_months or []))
-        realized = len(realized_months)
+        progress = accepted.get(str(action.pk), {'realized': 0, 'realized_months': []})
+        realized, realized_months = progress['realized'], progress['realized_months']
         percent = (Decimal(100) / planned * realized).quantize(Decimal('.01')) if planned else None
         result.append({'number': action.number, 'description': action.description, 'unit': action.unit,
                        'planned': planned, 'realized': realized, 'realized_months': realized_months,
@@ -78,22 +122,16 @@ def evaluation_progress(plan):
 
 @transaction.atomic
 def evaluate_plan(plan, validated, user):
-    """Guarda narrativas y meses realizados sin reabrir la planeación aceptada."""
+    """Guarda narrativas; los meses realizados vienen de informes aceptados."""
     current = AnnualPlan.objects.select_for_update().get(pk=plan.pk)
     allowed, reason = evaluation_status(current, user)
     if not allowed:
         raise PermissionDenied(reason)
     expected = validated.pop('version')
-    month_rows = validated.pop('realized_months', [])
-    valid_actions = set(current.actions.filter(is_active=True).values_list('id', flat=True))
-    if any(row['action'] not in valid_actions for row in month_rows):
-        raise ValidationError('Solo puedes evaluar acciones activas de este PAT.')
     updated = AnnualPlan.objects.filter(pk=current.pk, version=expected).update(
         **validated, version=F('version') + 1, updated_at=timezone.now())
     if not updated:
         raise Conflict()
-    for row in month_rows:
-        PlannedAction.objects.filter(pk=row['action'], plan=current).update(realized_months=row['months'])
     current.refresh_from_db()
     PlanEvent.objects.create(plan=current, actor=user, action='evaluated', version=current.version)
     return current

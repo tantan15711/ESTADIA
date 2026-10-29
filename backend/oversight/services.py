@@ -157,11 +157,39 @@ def log_event(actor, action, item=None, note='', extra=None):
                                         snapshot=json.loads(json.dumps(snapshot, cls=DjangoJSONEncoder)))
 
 
-def validate_report(item, plan, entries):
+def required_monthly_occurrences(item, plan):
+    """Meses del trimestre y rezagos de informes anteriores ya enviados."""
+    actions = {str(a.pk): a for a in plan.actions.filter(is_active=True).prefetch_related('schedule')}
+    quarter = item.window.quarter
+    required = {(key, month.month) for key, action in actions.items() for month in action.schedule.all()
+                if (month.month - 1) // 3 + 1 == quarter}
+    prior = Obligation.objects.filter(owner=item.owner, plan=plan, window__kind='report',
+                                      window__year=item.window.year, window__quarter__lt=quarter,
+                                      submitted_at__isnull=False).select_related('window').order_by('window__quarter')
+    pending = set()
+    for report in prior:
+        for entry in report.entries:
+            action_id = str(entry.get('action') or '')
+            action = actions.get(action_id)
+            if not action:
+                continue
+            month = entry.get('scheduled_month')
+            months = [month] if month else ([m.month for m in action.schedule.all()
+                if (m.month - 1) // 3 + 1 == report.window.quarter] if Decimal(str(entry.get('realized', 0))) == 0 else [])
+            for scheduled in months:
+                key = (action_id, int(scheduled))
+                if Decimal(str(entry.get('realized', 0))) > 0:
+                    pending.discard(key)
+                else:
+                    pending.add(key)
+    return required | pending
+
+
+def validate_report(item, plan, entries, monthly=False):
     """Exige cubrir lo programado y admite recuperaciones de otros trimestres.
 
-    Las cantidades son incrementales del trimestre. Una accion solo aparece una
-    vez por informe. El porcentaje anual sumara solo informes aceptados.
+    En modo mensual se informa cada mes programado por separado. El porcentaje
+    anual suma únicamente informes aceptados por Planeación.
     """
     if not Obligation.objects.filter(owner=item.owner, window__kind='pat', window__year=item.window.year,
                                      plan=plan, state='accepted').exists():
@@ -170,6 +198,8 @@ def validate_report(item, plan, entries):
     months = range(item.window.quarter * 3 - 2, item.window.quarter * 3 + 1)
     required = {key for key, a in actions.items() if any(m.month in months for m in a.schedule.all())}
     seen, keys = set(), set()
+    required_occurrences = required_monthly_occurrences(item, plan) if monthly else set()
+    seen_occurrences = set()
     today = timezone.localdate()
     for entry in entries:
         key, action_id = str(entry['id']), str(entry['action']) if entry['action'] else None
@@ -177,11 +207,20 @@ def validate_report(item, plan, entries):
             raise ValidationError('Identificador de renglón repetido.')
         keys.add(key)
         if action_id:
-            if action_id not in actions or action_id in seen:
+            if action_id not in actions or (not monthly and action_id in seen):
                 raise ValidationError('Acción ajena, archivada o repetida en el informe.')
             seen.add(action_id)
             # El texto institucional proviene del PAT aceptado, no de una copia editable.
             entry['description'], entry['unit'] = actions[action_id].description, actions[action_id].unit
+            if monthly:
+                occurrence = (action_id, entry.get('scheduled_month'))
+                if occurrence not in required_occurrences or occurrence in seen_occurrences:
+                    raise ValidationError('Mes programado ajeno, ya informado o repetido en este informe.')
+                seen_occurrences.add(occurrence)
+        elif monthly and entry.get('scheduled_month') is not None:
+            raise ValidationError('Una actividad fuera del PAT no puede usar un mes programado del PAT.')
+        if monthly and entry['realized'] not in {Decimal(0), Decimal(1)}:
+            raise ValidationError('El estado de cada actividad debe ser cumplido o incumplido.')
         performed = entry['performed_on']
         if entry['realized'] > 0 and not performed:
             raise ValidationError('Indica cuándo se realizó cada actividad con avance.')
@@ -189,7 +228,9 @@ def validate_report(item, plan, entries):
             raise ValidationError('La fecha real debe pertenecer al trimestre reportado y no ser futura.')
         if entry['realized'] == 0 and not entry['explanation'].strip():
             raise ValidationError('Explica por qué no se realizó la actividad.')
-    if not required.issubset(seen):
+    if monthly and not required_occurrences.issubset(seen_occurrences):
+        raise ValidationError('Debes informar cada mes programado y cada actividad incumplida pendiente.')
+    if not monthly and not required.issubset(seen):
         raise ValidationError('Debes informar todas las acciones programadas para el trimestre, aun con realizado cero.')
     if not entries:
         raise ValidationError('Agrega al menos una actividad al informe.')
@@ -281,7 +322,8 @@ def transition(item, user, action, note, issues=None):
             from .serializers import EntryInput
             content = EntryInput(data=item.entries, many=True)
             content.is_valid(raise_exception=True)
-            validate_report(item, item.plan, content.validated_data)
+            validate_report(item, item.plan, content.validated_data,
+                            monthly=bool(item.source_record_id and item.source_record.data.get('reporting_mode') == 'monthly'))
         now = timezone.now()
         if item.window.kind == 'report':
             # El informe conserva la puntualidad del primer envio; una prorroga

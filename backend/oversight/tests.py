@@ -1,5 +1,6 @@
 """Pruebas de negocio en base aislada: permisos, plazos, flujo y denominadores."""
 from datetime import date, timedelta
+from decimal import Decimal
 from importlib import import_module
 from unittest.mock import patch
 from uuid import uuid4
@@ -12,7 +13,7 @@ from forms_app.models import AuditEvent, FormDefinition, Record
 from forms_app.registry import FORM_DEFINITIONS
 from planning.models import AnnualPlan, PlannedAction, ActionMonth
 from .models import ReportingWindow, EvaluationAssignment, Obligation, ObligationReviewStep, Extension, WorkflowEvent
-from .services import overdue, reviewer_chain, create_review_steps
+from .services import overdue, reviewer_chain, create_review_steps, required_monthly_occurrences, validate_report
 
 
 class ControlTests(TestCase):
@@ -103,9 +104,7 @@ class ControlTests(TestCase):
         report.submitted_at = self.now
         report.entries = self.entries()
         report.save()
-        # El informe aceptado no marca meses; eso ocurre en la evaluación del PAT.
-        self.activity.realized_months = [timezone.localdate().month]
-        self.activity.save(update_fields=['realized_months'])
+        # La aceptación del informe actualiza el avance, sin marcas del dueño en el PAT.
         metric = self.client.get('/api/v1/control/').data['action_metrics'][0]
         self.assertTrue(metric['assessment']['stale'])
         second = self.post(path, {'version': 1, 'fulfilled': False, 'reason': 'Resultado insuficiente'}, self.admin)
@@ -134,8 +133,7 @@ class ControlTests(TestCase):
         self.item.save()
         url = f'/api/v1/annual-plans/{self.plan.pk}/evaluation/'
         payload = {'version': self.plan.version, 'evaluation_achievements': ['Meta cumplida'],
-                   'evaluation_causes': '', 'next_year_decisions': 'Continuar',
-                   'realized_months': [{'action': str(self.activity.pk), 'months': [timezone.localdate().month]}]}
+                   'evaluation_causes': '', 'next_year_decisions': 'Continuar'}
         self.client.force_authenticate(self.worker)
         self.assertEqual(self.client.post(url, payload, format='json').status_code, 403)
         self.window.evaluation_date = timezone.localdate() + timedelta(days=30)
@@ -146,7 +144,7 @@ class ControlTests(TestCase):
             evaluation_date=timezone.localdate())
         report = Obligation.objects.create(window=final_window, owner=self.worker, department=self.area,
             supervisor=self.boss, plan=self.plan, state='accepted', entries=[{
-                'action': str(self.activity.pk), 'realized': '2.00'}])
+                'action': str(self.activity.pk), 'realized': '2.00', 'performed_on': str(timezone.localdate())}])
         evaluation_window = ReportingWindow.objects.create(kind='evaluation', year=self.year, quarter=0,
             opens_at=self.now-timedelta(days=1), closes_at=self.now+timedelta(days=2), enabled=True)
         EvaluationAssignment.objects.create(window=evaluation_window, owner=self.worker, assigned_by=self.admin)
@@ -162,7 +160,7 @@ class ControlTests(TestCase):
         self.assertEqual(AnnualPlan.objects.get(pk=self.plan.pk).evaluation_causes, '')
         self.assertEqual(report.state, 'accepted')
 
-    def test_pat_month_evaluation_uses_manual_marks_and_ignores_old_unit_goal(self):
+    def test_pat_month_evaluation_uses_accepted_reports_and_ignores_old_unit_goal(self):
         self.item.state = 'accepted'
         self.item.save(update_fields=['state'])
         self.window.evaluation_open = True
@@ -172,27 +170,32 @@ class ControlTests(TestCase):
         self.activity.schedule.all().delete()
         for month in [1, 2, 5, 7]:
             ActionMonth.objects.create(action=self.activity, month=month)
+        for month in [1, 5, 7]:
+            quarter = (month - 1) // 3 + 1
+            window = ReportingWindow.objects.create(kind='report', year=self.year, quarter=quarter,
+                opens_at=self.now-timedelta(days=1), closes_at=self.now+timedelta(days=1))
+            Obligation.objects.create(window=window, owner=self.worker, department=self.area,
+                supervisor=self.boss, plan=self.plan, state='accepted', entries=[{
+                    'action': str(self.activity.pk), 'scheduled_month': month,
+                    'realized': '1', 'performed_on': f'{self.year}-{month:02d}-01'}])
         ReportingWindow.objects.create(kind='report', year=self.year, quarter=4,
             opens_at=self.now-timedelta(days=1), closes_at=self.now+timedelta(days=1),
             evaluation_date=timezone.localdate()).obligations.create(
                 owner=self.worker, department=self.area, supervisor=self.boss,
-                plan=self.plan, state='accepted', entries=[{'action': str(self.activity.pk), 'realized': '52'}])
+                plan=self.plan, state='accepted', entries=[])
         evaluation_window = ReportingWindow.objects.create(kind='evaluation', year=self.year, quarter=0,
             opens_at=self.now-timedelta(days=1), closes_at=self.now+timedelta(days=1), enabled=True)
         EvaluationAssignment.objects.create(window=evaluation_window, owner=self.worker, assigned_by=self.admin)
         self.client.force_authenticate(self.worker)
         url = f'/api/v1/annual-plans/{self.plan.pk}/evaluation/'
         payload = {'version': self.plan.version, 'evaluation_achievements': [],
-                   'evaluation_causes': '', 'next_year_decisions': '',
-                   'realized_months': [{'action': str(self.activity.pk), 'months': [2, 5, 7]}]}
-        for months in ([2, 2], [13]):
-            invalid = {**payload, 'realized_months': [{'action': str(self.activity.pk), 'months': months}]}
-            self.assertEqual(self.client.post(url, invalid, format='json').status_code, 400)
+                   'evaluation_causes': '', 'next_year_decisions': ''}
+        self.assertEqual(self.client.post(url, {**payload, 'realized_months': []}, format='json').status_code, 400)
         self.assertEqual(self.plan.version, AnnualPlan.objects.get(pk=self.plan.pk).version)
         saved = self.client.post(url, payload, format='json')
         self.assertEqual(saved.status_code, 200, saved.data)
         self.assertEqual(saved.data['actions'][0]['planned_quantity'], '4')
-        self.assertEqual(saved.data['actions'][0]['realized_months'], [2, 5, 7])
+        self.assertEqual(saved.data['actions'][0]['realized_months'], [1, 5, 7])
         self.assertEqual(saved.data['evaluation_progress'][0]['percentage'], 75)
         metric = self.client.get('/api/v1/control/', format='json').data['action_metrics'][0]
         self.assertEqual(metric['planned'], 4)
@@ -634,6 +637,79 @@ class ControlTests(TestCase):
         self.assertEqual(again.data['entries'][0]['id'], entry_id)
         self.assertEqual(sent.snapshot['record']['data']['actions'][0]['description'], 'Dos eventos realizados')
 
+    def test_monthly_report_two_months_updates_pat_only_after_planning_accepts(self):
+        item = self.report()
+        start = (self.quarter - 1) * 3 + 1
+        self.activity.schedule.all().delete()
+        for month in [start, start + 1]:
+            ActionMonth.objects.create(action=self.activity, month=month)
+        self.worker.first_name = 'Ana'; self.worker.save(update_fields=['first_name'])
+        self.boss.first_name = 'Luis'; self.boss.save(update_fields=['first_name'])
+        form = FormDefinition.objects.create(**next(data for data in FORM_DEFINITIONS if data['code'] == 'informe-trimestral'))
+        def row(month, completion):
+            return {'entry_id': str(uuid4()), 'in_pat': 'si', 'pat_action_id': str(self.activity.pk),
+                'pat_action': 'Actividad', 'unit': 'Eventos', 'scheduled_month': str(month),
+                'completion': completion, 'description': 'Actividad realizada' if completion == 'si' else '',
+                'shortfall_reason': 'No fue posible' if completion == 'no' else '',
+                'done_date': str(timezone.localdate()) if completion == 'si' else ''}
+        record = Record.objects.create(form=form, owner=self.worker, department=self.area,
+            year=self.year, period=self.quarter, schema_version=form.schema_version,
+            data={'reporting_mode': 'monthly', 'pat_plan_id': str(self.plan.pk),
+                  'actions': [row(start, 'si'), row(start + 1, 'no')],
+                  'prepared_by': 'Ana', 'report_date': str(timezone.localdate()), 'approved_by': 'Luis'})
+        prepared = self.post(f'prepare-record/{record.pk}',
+            {'record_version': record.version, 'obligation_version': item.version})
+        self.assertEqual(prepared.status_code, 200, prepared.data)
+        self.assertEqual(len(prepared.data['entries']), 2)
+        self.client.force_authenticate(self.worker)
+        before = self.client.get(f'/api/v1/annual-plans/{self.plan.pk}/').data
+        self.assertEqual(before['actions'][0]['realized_count'], 0)
+        self.assertEqual(self.change('submit', item=item).status_code, 200)
+        self.assertEqual(self.change('approve', self.boss, item=item).status_code, 200)
+        self.assertEqual(self.change('approve', self.aux, item=item).status_code, 200)
+        self.client.force_authenticate(self.worker)
+        after = self.client.get(f'/api/v1/annual-plans/{self.plan.pk}/').data
+        self.assertEqual(after['actions'][0]['realized_count'], 1)
+        self.assertEqual(after['actions'][0]['realized_months'], [timezone.localdate().month])
+        self.assertEqual(after['evaluation_progress'][0]['percentage'], 50)
+
+    def test_unfulfilled_month_is_required_again_in_next_quarter(self):
+        self.item.state = 'accepted'; self.item.save(update_fields=['state'])
+        self.activity.schedule.all().delete()
+        for month in [1, 4]:
+            ActionMonth.objects.create(action=self.activity, month=month)
+        first_window = ReportingWindow.objects.create(kind='report', year=self.year, quarter=1,
+            opens_at=self.now-timedelta(days=1), closes_at=self.now+timedelta(days=1))
+        Obligation.objects.create(window=first_window, owner=self.worker, department=self.area,
+            supervisor=self.boss, plan=self.plan, state='planning', submitted_at=self.now, entries=[{
+                'action': str(self.activity.pk), 'scheduled_month': 1, 'realized': '0'}])
+        second_window = ReportingWindow.objects.create(kind='report', year=self.year, quarter=2,
+            opens_at=self.now-timedelta(days=1), closes_at=self.now+timedelta(days=1))
+        second = Obligation.objects.create(window=second_window, owner=self.worker, department=self.area,
+            supervisor=self.boss, plan=self.plan)
+        self.assertEqual(required_monthly_occurrences(second, self.plan),
+            {(str(self.activity.pk), 1), (str(self.activity.pk), 4)})
+        row = {'id': str(uuid4()), 'action': str(self.activity.pk), 'scheduled_month': 4,
+               'realized': Decimal(0), 'performed_on': None,
+               'explanation': 'Actividad pendiente'}
+        with self.assertRaisesMessage(Exception, 'Debes informar cada mes programado'):
+            validate_report(second, self.plan, [row], monthly=True)
+
+    def test_pat_marks_actual_month_without_penalizing_late_activity(self):
+        self.activity.schedule.all().delete()
+        ActionMonth.objects.create(action=self.activity, month=1)
+        window = ReportingWindow.objects.create(kind='report', year=self.year, quarter=1,
+            opens_at=self.now-timedelta(days=1), closes_at=self.now+timedelta(days=1))
+        Obligation.objects.create(window=window, owner=self.worker, department=self.area,
+            supervisor=self.boss, plan=self.plan, state='accepted', submitted_at=self.now,
+            entries=[{'action': str(self.activity.pk), 'scheduled_month': 1, 'realized': '1',
+                      'performed_on': f'{self.year}-03-20'}])
+        self.client.force_authenticate(self.worker)
+        plan = self.client.get(f'/api/v1/annual-plans/{self.plan.pk}/').data
+        self.assertEqual(plan['actions'][0]['realized_months'], [3])
+        self.assertEqual(plan['evaluation_progress'][0]['realized'], 1)
+        self.assertEqual(plan['evaluation_progress'][0]['percentage'], 100)
+
     def assert_reception_follows_planning_approval(self, planner):
         item = self.report()
         definition = next(data for data in FORM_DEFINITIONS if data['code'] == 'informe-trimestral')
@@ -695,7 +771,7 @@ class ControlTests(TestCase):
         self.assertEqual(self.change('approve', self.admin, item=item).status_code, 200)
         self.client.force_authenticate(self.admin)
         data = self.client.get('/api/v1/control/').data
-        self.assertEqual(data['action_metrics'][0]['percentage'], 0)
+        self.assertEqual(data['action_metrics'][0]['percentage'], 100)
         candidate = data['government'][0]
         self.assertIsNone(candidate['decision'])
         decision = {'obligation': item.id, 'version': candidate['version'], 'entry_id': candidate['entry_id'], 'suitable': False, 'reason': 'Actividad interna'}
@@ -955,7 +1031,7 @@ class ControlTests(TestCase):
         row = next(item for item in data['obligations'] if item['id'] == report.pk)
         self.assertEqual(row['approved_by_role'], 'Auxiliar de Planeación')
         self.assertEqual(len(row['submissions']), 2)
-        self.assertEqual(data['action_metrics'][0]['percentage'], 0)
+        self.assertEqual(data['action_metrics'][0]['percentage'], 100)
         self.assertEqual(len(data['government']), 1)
         candidate = data['government'][0]
         self.assertTrue(candidate['can_decide'])

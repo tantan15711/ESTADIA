@@ -62,8 +62,9 @@ def guard_delivery_capture(item, user):
 
 
 def accepted_realized(action):
-    """Meses que el dueño marcó durante la evaluación anual del PAT."""
-    return Decimal(len(action.realized_months or []))
+    """Meses respaldados por informes trimestrales aceptados."""
+    from planning.services import accepted_action_progress
+    return Decimal(accepted_action_progress(action.plan).get(str(action.pk), {}).get('realized', 0))
 
 
 def window_data(window):
@@ -472,7 +473,8 @@ class ControlViewSet(viewsets.ViewSet):
             raise ValidationError('Un informe enviado no puede cambiar de PAT de origen.')
         entries = EntryInput(data=entries_from_record(record), many=True)
         entries.is_valid(raise_exception=True)
-        item.entries = validate_report(item, plan, entries.validated_data)
+        item.entries = validate_report(item, plan, entries.validated_data,
+                                       monthly=record.data.get('reporting_mode') == 'monthly')
         item.plan = plan
         item.source_record = record
         item.version += 1

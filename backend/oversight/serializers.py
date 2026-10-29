@@ -59,6 +59,7 @@ class SupervisorGroupInput(StrictInputMixin, serializers.Serializer):
 class EntryInput(StrictInputMixin, serializers.Serializer):
     id = serializers.UUIDField()
     action = serializers.UUIDField(allow_null=True)
+    scheduled_month = serializers.IntegerField(min_value=1, max_value=12, allow_null=True, required=False)
     description = serializers.CharField(max_length=5000)
     unit = serializers.CharField(max_length=150)
     realized = serializers.DecimalField(max_digits=12, decimal_places=2, min_value=0)
