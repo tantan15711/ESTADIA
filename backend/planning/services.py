@@ -54,7 +54,7 @@ def evaluation_status(plan, user):
     final_report = Obligation.objects.filter(owner=plan.owner, plan=plan, window__kind='report',
                                               window__year=plan.year, window__quarter=4, state='accepted').exists()
     if not final_report:
-        return False, 'La evaluación requiere el informe del cuarto trimestre aceptado.'
+        return False, f'La evaluación se habilitará cuando Planeación acepte tu Informe Trimestral {plan.year} / T4.'
     if plan.year > 2026:
         reason = prior_report_block_reason(plan.owner, plan.year, 4)
         if reason:

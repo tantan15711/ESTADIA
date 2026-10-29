@@ -1,6 +1,7 @@
 /* Superficies PAT: reutilizan tokens, botones y tabla de styles.css.
    No imitan la hoja Word; la captura y el documento final son responsabilidades distintas. */
 .pat-editor { max-width: 1100px; }
+.pat-evaluation-notice { padding: 12px 16px; border-left: 3px solid #997020; background: #f8f3e5; color: #40351e; overflow-wrap: anywhere; }
 .pat-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
 .pat-general .pat-grid label { margin-top: 0; }
 .pat-tabs { display: flex; gap: 20px; border-bottom: 1px solid var(--line); margin: 6px 0 28px; }

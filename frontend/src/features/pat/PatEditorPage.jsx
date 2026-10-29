@@ -186,6 +186,8 @@ export default function PatEditorPage() {
     {!reviewId && <Link className="back-link" to="/seguimiento">Entregas y revisión institucional</Link>}
     {reviewLoadError && <p className="error" role="alert">{reviewLoadError}</p>}
     <form onSubmit={save} className="pat-editor">
+      {record && !record.can_evaluate && record.owner === user.id &&
+        <p className="pat-evaluation-notice" role="status"><strong>Evaluación del PAT pendiente.</strong> {record.evaluation_block_reason}</p>}
       <div className="sheet-scroll" role="region" aria-label="Hoja de planeación del PAT" tabIndex="0"><section className="pat-sheet">
         <SheetHeader /><h2 className="sheet-title">PROGRAMA ANUAL DE TRABAJO POR ÁREA: PIDE Y CATEGORÍAS CACEI / SEAES.</h2>
         <GeneralFields draft={draft} department={printedDepartment} onChange={change} disabled={disabled} />
@@ -211,7 +213,6 @@ export default function PatEditorPage() {
         <h3>Causas de metas no logradas</h3><p>{record.legacy_prior_year_evaluation.causes}</p>
         <h3>Decisiones para el siguiente año</h3><p>{record.legacy_prior_year_evaluation.next_year_decisions}</p>
       </details>}
-      {record && !record.can_evaluate && <p className="muted">{record.evaluation_block_reason}</p>}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="editor-footer pat-save"><span role="status" className={saved || submitted ? 'saved' : 'muted'}>{submitted ? <><Check size={16} />PAT enviado al jefe inmediato.</> : saved ? <><Check size={16} />Guardado</> : dirty ? 'Cambios sin guardar' : record ? `Versión ${record.version}` : 'Nuevo borrador'}</span>
         {conflict && <button type="button" onClick={() => { if (window.confirm('Se descartarán los cambios de esta pantalla. ¿Recargar el PAT del servidor?')) setRetry(retry + 1); }}><RefreshCw size={17} />Recargar versión</button>}
