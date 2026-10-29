@@ -11,7 +11,7 @@ from accounts.models import Department, User
 from forms_app.models import AuditEvent, FormDefinition, Record
 from forms_app.registry import FORM_DEFINITIONS
 from planning.models import AnnualPlan, PlannedAction, ActionMonth
-from .models import ReportingWindow, Obligation, ObligationReviewStep, Extension, WorkflowEvent
+from .models import ReportingWindow, EvaluationAssignment, Obligation, ObligationReviewStep, Extension, WorkflowEvent
 from .services import overdue, reviewer_chain, create_review_steps
 
 
@@ -147,8 +147,9 @@ class ControlTests(TestCase):
         report = Obligation.objects.create(window=final_window, owner=self.worker, department=self.area,
             supervisor=self.boss, plan=self.plan, state='accepted', entries=[{
                 'action': str(self.activity.pk), 'realized': '2.00'}])
-        ReportingWindow.objects.create(kind='evaluation', year=self.year, quarter=0,
+        evaluation_window = ReportingWindow.objects.create(kind='evaluation', year=self.year, quarter=0,
             opens_at=self.now-timedelta(days=1), closes_at=self.now+timedelta(days=2), enabled=True)
+        EvaluationAssignment.objects.create(window=evaluation_window, owner=self.worker, assigned_by=self.admin)
         self.client.force_authenticate(self.admin)
         self.assertEqual(self.client.post(url, payload, format='json').status_code, 403)
         self.client.force_authenticate(self.worker)
@@ -176,8 +177,9 @@ class ControlTests(TestCase):
             evaluation_date=timezone.localdate()).obligations.create(
                 owner=self.worker, department=self.area, supervisor=self.boss,
                 plan=self.plan, state='accepted', entries=[{'action': str(self.activity.pk), 'realized': '52'}])
-        ReportingWindow.objects.create(kind='evaluation', year=self.year, quarter=0,
+        evaluation_window = ReportingWindow.objects.create(kind='evaluation', year=self.year, quarter=0,
             opens_at=self.now-timedelta(days=1), closes_at=self.now+timedelta(days=1), enabled=True)
+        EvaluationAssignment.objects.create(window=evaluation_window, owner=self.worker, assigned_by=self.admin)
         self.client.force_authenticate(self.worker)
         url = f'/api/v1/annual-plans/{self.plan.pk}/evaluation/'
         payload = {'version': self.plan.version, 'evaluation_achievements': [],
@@ -394,8 +396,9 @@ class ControlTests(TestCase):
             opens_at=self.now-timedelta(days=2), closes_at=self.now+timedelta(days=2)) for quarter in range(1, 5)]
         Obligation.objects.create(window=windows[3], owner=self.worker, department=self.area,
                                   supervisor=self.boss, plan=plan, state='accepted', submitted_at=self.now)
-        ReportingWindow.objects.create(kind='evaluation', year=year, quarter=0,
+        evaluation_window = ReportingWindow.objects.create(kind='evaluation', year=year, quarter=0,
             opens_at=self.now-timedelta(days=1), closes_at=self.now+timedelta(days=1), enabled=True)
+        EvaluationAssignment.objects.create(window=evaluation_window, owner=self.worker, assigned_by=self.admin)
         self.assertFalse(evaluation_status(plan, self.worker)[0])
         for window in windows[:3]:
             Obligation.objects.create(window=window, owner=self.worker, department=self.area,
@@ -424,6 +427,8 @@ class ControlTests(TestCase):
         self.assertFalse(evaluation_status(self.plan, self.worker)[0])
         period.closes_at = self.now+timedelta(days=1)
         period.save(update_fields=['closes_at'])
+        self.assertIn('no te ha habilitado', evaluation_status(self.plan, self.worker)[1])
+        EvaluationAssignment.objects.create(window=period, owner=self.worker, assigned_by=self.admin)
         self.assertTrue(evaluation_status(self.plan, self.worker)[0])
         newer = AnnualPlan.objects.create(owner=self.worker, department=self.area, year=self.year+1)
         newer_window = ReportingWindow.objects.create(kind='pat', year=self.year+1, quarter=0,
@@ -433,7 +438,7 @@ class ControlTests(TestCase):
                                   supervisor=self.boss, plan=newer, state='accepted')
         self.assertIn('más reciente', evaluation_status(self.plan, self.worker)[1])
 
-    def test_only_planning_configures_evaluation_period_without_assignments(self):
+    def test_only_planning_assigns_evaluation_without_creating_regular_obligations(self):
         data = {'kind': 'evaluation', 'year': self.year, 'quarter': 0,
                 'opens_at': (self.now-timedelta(days=1)).isoformat(),
                 'closes_at': (self.now+timedelta(days=1)).isoformat(), 'enabled': True}
@@ -441,8 +446,24 @@ class ControlTests(TestCase):
         created = self.post('windows', data, self.admin)
         self.assertEqual(created.status_code, 200, created.data)
         self.assertIsNone(created.data['evaluation_date'])
-        self.assertEqual(self.post('assign-bulk', {'window': created.data['id'],
-            'version': created.data['version'], 'owners': [self.worker.pk]}, self.admin).status_code, 400)
+        payload = {'window': created.data['id'], 'version': created.data['version'], 'owners': [self.worker.pk]}
+        self.worker.immediate_supervisor = self.boss
+        self.worker.save(update_fields=['immediate_supervisor'])
+        self.boss.immediate_supervisor = self.admin
+        self.boss.save(update_fields=['immediate_supervisor'])
+        self.assertEqual(self.post('assign-bulk', payload, self.worker).status_code, 403)
+        assigned = self.post('assign-bulk', payload, self.admin)
+        self.assertEqual(assigned.status_code, 200, assigned.data)
+        self.assertEqual(assigned.data['created'], 1)
+        self.assertTrue(EvaluationAssignment.objects.filter(window_id=created.data['id'], owner=self.worker).exists())
+        self.assertFalse(Obligation.objects.filter(window_id=created.data['id']).exists())
+        self.client.force_authenticate(self.admin)
+        self.assertIn({'window_id': created.data['id'], 'owner_id': self.worker.pk},
+                      self.client.get('/api/v1/control/').data['evaluation_assignments'])
+        again = self.post('assign-bulk', payload, self.admin)
+        self.assertEqual(again.status_code, 200, again.data)
+        self.assertEqual(again.data['created'], 0)
+        self.assertEqual(again.data['already_assigned'], 1)
 
     def test_conflict_does_not_overwrite(self):
         response = self.post(f'transitions/{self.item.id}', {'version': 99, 'action': 'submit'})

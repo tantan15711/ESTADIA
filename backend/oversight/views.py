@@ -22,7 +22,7 @@ from accounts.models import AssignmentHistory
 from forms_app.models import Record
 from forms_app.views import Conflict
 from planning.models import AnnualPlan, PlannedAction
-from .models import ReportingWindow, Obligation, Extension, GovernmentDecision, ActionAssessment
+from .models import ReportingWindow, EvaluationAssignment, Obligation, Extension, GovernmentDecision, ActionAssessment
 from .serializers import (WindowInput, AssignmentInput, BulkAssignmentInput, SupervisorGroupInput, DeliveryInput, EntryInput,
                           PrepareRecordInput, TransitionInput,
                           ExtensionInput, ExtensionDecisionInput, GovernmentInput, ActionAssessmentInput, ReportAccessInput,
@@ -194,9 +194,10 @@ class ControlViewSet(viewsets.ViewSet):
                                            'updated_at': assessment.updated_at,
                                            'stale': assessment.reviewed_realized != realized},
                                        'can_assess': user.is_superuser})
+        evaluation_assignments = list(EvaluationAssignment.objects.values('window_id', 'owner_id')) if user.is_superuser else []
         return Response({'windows': [window_data(w) for w in windows], 'obligations': [item_data(o, user) for o in obligations],
                          'people': people_data, 'plans': plan_choices,
-                         'assignments': assignments,
+                         'assignments': assignments, 'evaluation_assignments': evaluation_assignments,
                          'extensions': extensions, 'government': government, 'action_metrics': action_metrics,
                          'blocked': bool(overdue(user)) and not user.is_superuser})
 
@@ -284,13 +285,11 @@ class ControlViewSet(viewsets.ViewSet):
     @action(detail=False, methods=['post'], url_path='assign-bulk')
     @transaction.atomic
     def assign_bulk(self, request):
-        """Abre el periodo y crea solo las entregas elegidas, con su jefe vigente."""
+        """Habilita las personas elegidas; la evaluación no crea una entrega revisable."""
         require_admin(request.user)
         values = parsed(BulkAssignmentInput, request.data)
         window = get_object_or_404(ReportingWindow.objects.select_for_update(), pk=values['window'])
         guard_version(window, values['version'])
-        if window.kind == 'evaluation':
-            raise ValidationError('La evaluación del PAT se habilita desde su propio periodo, sin asignar entregas.')
         # Las relaciones opcionales usan LEFT JOIN; PostgreSQL solo puede bloquear la cuenta.
         owners = list(get_user_model().objects.select_for_update(of=('self',)).filter(pk__in=values['owners'])
                       .select_related('department', 'immediate_supervisor'))
@@ -300,8 +299,12 @@ class ControlViewSet(viewsets.ViewSet):
         ):
             raise ValidationError('Selecciona únicamente trabajadores o directores activos.')
 
-        existing = set(Obligation.objects.filter(window=window, owner_id__in=values['owners'])
-                       .values_list('owner_id', flat=True))
+        if window.kind == 'evaluation':
+            existing = set(EvaluationAssignment.objects.filter(window=window, owner_id__in=values['owners'])
+                           .values_list('owner_id', flat=True))
+        else:
+            existing = set(Obligation.objects.filter(window=window, owner_id__in=values['owners'])
+                           .values_list('owner_id', flat=True))
         pending = [owner for owner in owners if owner.pk not in existing]
         invalid, routes = [], {}
         for owner in pending:
@@ -320,6 +323,12 @@ class ControlViewSet(viewsets.ViewSet):
             window.version += 1
             window.save(update_fields=['enabled', 'version'])
             log_event(request.user, 'window_saved', extra=window_data(window))
+        if window.kind == 'evaluation':
+            for owner in pending:
+                EvaluationAssignment.objects.create(window=window, owner=owner, assigned_by=request.user)
+                log_event(request.user, 'evaluation_assigned', extra={'window': window.pk, 'owner': owner.pk})
+            return Response({'window': window_data(window), 'created': len(pending),
+                             'already_assigned': len(existing)})
         for owner in pending:
             item = Obligation.objects.create(window=window, owner=owner, department=owner.department,
                                              supervisor=owner.immediate_supervisor)
@@ -338,7 +347,7 @@ class ControlViewSet(viewsets.ViewSet):
         values = parsed(AssignmentInput, request.data)
         window = get_object_or_404(ReportingWindow.objects.select_for_update(), pk=values['window'])
         if window.kind == 'evaluation':
-            raise ValidationError('La evaluación del PAT se habilita desde su propio periodo, sin asignar entregas.')
+            raise ValidationError('Habilita la evaluación del PAT desde Calendario → Habilitar entregas.')
         owner = get_object_or_404(get_user_model().objects.select_related('immediate_supervisor', 'department'), pk=values['owner'], is_active=True)
         if not owner.immediate_supervisor_id:
             raise ValidationError('Configura el jefe inmediato predeterminado en Administración → Usuarios antes de asignar la entrega.')

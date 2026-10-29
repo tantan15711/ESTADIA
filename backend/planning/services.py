@@ -33,7 +33,7 @@ def static_plan_fields(user, supervisor=None):
 
 def evaluation_status(plan, user):
     """Solo el PAT oficial más reciente se evalúa dentro del plazo abierto por Planeación."""
-    from oversight.models import Obligation, ReportingWindow
+    from oversight.models import EvaluationAssignment, Obligation, ReportingWindow
     from oversight.services import prior_report_block_reason
     if plan.owner_id != user.pk:
         return False, 'Solo quien elaboró el PAT captura su evaluación.'
@@ -49,6 +49,8 @@ def evaluation_status(plan, user):
     period = ReportingWindow.objects.filter(kind='evaluation', year=plan.year, quarter=0).first()
     if not period or not period.enabled or now < period.opens_at or now > period.closes_at:
         return False, 'Planeación debe habilitar el periodo de evaluación del PAT; verifica su plazo de cierre.'
+    if not EvaluationAssignment.objects.filter(window=period, owner=plan.owner).exists():
+        return False, 'Planeación aún no te ha habilitado la evaluación del PAT.'
     final_report = Obligation.objects.filter(owner=plan.owner, plan=plan, window__kind='report',
                                               window__year=plan.year, window__quarter=4, state='accepted').exists()
     if not final_report:

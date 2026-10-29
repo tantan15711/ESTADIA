@@ -39,6 +39,20 @@ class ReportingWindow(models.Model):
         return f'{self.get_kind_display()} {self.year}' + (f' / T{self.quarter}' if self.quarter else '')
 
 
+class EvaluationAssignment(models.Model):
+    """Habilitación individual para evaluar el PAT, separada de las entregas revisables."""
+
+    window = models.ForeignKey(ReportingWindow, verbose_name='Periodo de evaluación', on_delete=models.PROTECT, related_name='evaluation_assignments')
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, verbose_name='Responsable', on_delete=models.PROTECT, related_name='pat_evaluation_assignments')
+    assigned_by = models.ForeignKey(settings.AUTH_USER_MODEL, verbose_name='Habilitado por', on_delete=models.PROTECT, related_name='granted_pat_evaluations')
+    assigned_at = models.DateTimeField('Fecha de habilitación', auto_now_add=True)
+
+    class Meta:
+        verbose_name = 'evaluación del PAT habilitada'
+        verbose_name_plural = 'evaluaciones del PAT habilitadas'
+        constraints = [models.UniqueConstraint(fields=['window', 'owner'], name='oversight_evaluation_assignment_unique')]
+
+
 class Obligation(models.Model):
     """Una entrega esperada de una persona, asignada por el Titular de Planeación.
 

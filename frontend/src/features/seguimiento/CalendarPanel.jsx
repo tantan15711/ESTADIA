@@ -11,7 +11,9 @@ export default function CalendarPanel({ data, run, busy }) {
   const [assignment, setAssignment] = useState({ window: '', owners: [] });
   const [search, setSearch] = useState('');
   const selectedWindow = data.windows.find((period) => period.id === assignment.window);
-  const assignedIds = new Set(data.obligations.filter((item) => item.window === assignment.window).map((item) => item.owner));
+  const assignedIds = new Set(selectedWindow?.kind === 'evaluation'
+    ? (data.evaluation_assignments || []).filter((item) => item.window_id === assignment.window).map((item) => item.owner_id)
+    : data.obligations.filter((item) => item.window === assignment.window).map((item) => item.owner));
   const people = data.people.filter((person) => !person.is_superuser && ['trabajador', 'director'].includes(person.role));
   const eligible = (person) => person.can_assign === true;
   const available = people.filter((person) => eligible(person) && !assignedIds.has(person.id));
@@ -46,16 +48,16 @@ export default function CalendarPanel({ data, run, busy }) {
     </fieldset><div className="control-actions"><button className="primary" disabled={busy}><Save size={17} />Guardar periodo</button>{draft.id && <button type="button" onClick={() => setDraft(empty(data.windows))}>Cancelar</button>}</div></form>
     <form className="control-section" onSubmit={(e) => { e.preventDefault(); run(() => controlApi.assignBulk({ window: assignment.window, version: selectedWindow.version, owners: pending })); }}>
       <h2><UserPlus size={19} />Habilitar entregas</h2>
-      <div className="assignment-period-row"><label className="assignment-period">Periodo<select required value={assignment.window} onChange={(e) => { setAssignment({ window: Number(e.target.value) || '', owners: [] }); setSearch(''); }}><option value="">Seleccionar periodo</option>{data.windows.filter((w) => w.kind !== 'evaluation').map((w) => <option key={w.id} value={w.id}>{w.label}</option>)}</select></label>
-        <button className="primary" disabled={busy || !pending.length}><UserPlus size={17} />Habilitar periodo de entrega{selectedWindow ? ` del ${selectedWindow.kind === 'pat' ? 'PAT' : 'Informe Trimestral'}` : ''} ({pending.length})</button>
+      <div className="assignment-period-row"><label className="assignment-period">Periodo<select required value={assignment.window} onChange={(e) => { setAssignment({ window: Number(e.target.value) || '', owners: [] }); setSearch(''); }}><option value="">Seleccionar periodo</option>{data.windows.map((w) => <option key={w.id} value={w.id}>{w.label}</option>)}</select></label>
+        <button className="primary" disabled={busy || !pending.length}><UserPlus size={17} />{selectedWindow?.kind === 'evaluation' ? 'Habilitar evaluación del PAT' : `Habilitar periodo de entrega${selectedWindow ? ` del ${selectedWindow.kind === 'pat' ? 'PAT' : 'Informe Trimestral'}` : ''}`} ({pending.length})</button>
       </div>
       {selectedWindow && <>
         <div className="assignment-toolbar"><label>Buscar persona o área<input type="search" value={search} onChange={(e) => setSearch(e.target.value)} /></label><div className="control-actions"><button type="button" disabled={busy || !available.length} onClick={() => setAssignment((current) => ({ ...current, owners: available.map((person) => person.id) }))}>Seleccionar todos</button><button type="button" disabled={busy || !pending.length} onClick={() => setAssignment((current) => ({ ...current, owners: [] }))}>Quitar selección</button></div></div>
-        <p className="muted">{assignedIds.size} con entrega · {pending.length} {pending.length === 1 ? 'seleccionado' : 'seleccionados'} para habilitar</p>
+        <p className="muted">{assignedIds.size} {selectedWindow.kind === 'evaluation' ? 'con evaluación habilitada' : 'con entrega'} · {pending.length} {pending.length === 1 ? 'seleccionado' : 'seleccionados'} para habilitar</p>
         <div className="assignment-people">{visible.map((person) => {
           const assigned = assignedIds.has(person.id);
           const canAssign = eligible(person);
-          return <label key={person.id} className="assignment-person"><input type="checkbox" checked={assigned || assignment.owners.includes(person.id)} disabled={busy || assigned || !canAssign} onChange={() => toggle(person.id)} /><span><strong>{[person.first_name, person.last_name].filter(Boolean).join(' ') || person.username}</strong><small>{person.role_label} · Área: {person.department_name || 'Sin asignar'} · Jefe: {person.immediate_supervisor_name || 'Sin asignar'}</small></span><small>{assigned ? 'Entrega habilitada' : !canAssign ? 'Configurar cuenta' : ''}</small></label>;
+          return <label key={person.id} className="assignment-person"><input type="checkbox" checked={assigned || assignment.owners.includes(person.id)} disabled={busy || assigned || !canAssign} onChange={() => toggle(person.id)} /><span><strong>{[person.first_name, person.last_name].filter(Boolean).join(' ') || person.username}</strong><small>{person.role_label} · Área: {person.department_name || 'Sin asignar'} · Jefe: {person.immediate_supervisor_name || 'Sin asignar'}</small></span><small>{assigned ? selectedWindow.kind === 'evaluation' ? 'Evaluación habilitada' : 'Entrega habilitada' : !canAssign ? 'Configurar cuenta' : ''}</small></label>;
         })}{!visible.length && <p className="empty">No hay personas para esta búsqueda.</p>}</div>
       </>}
     </form>
