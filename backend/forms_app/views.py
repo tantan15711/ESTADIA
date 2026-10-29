@@ -96,8 +96,12 @@ class RecordViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cre
         user = self.request.user
         if not can_capture_documents(user):
             raise PermissionDenied('Este perfil solo consulta y revisa entregas; no presenta informes propios.')
-        from oversight.services import guard_new_work
+        from oversight.services import guard_new_work, prior_report_block_reason
         data = serializer.validated_data
+        if data['form'].pk == 'informe-trimestral':
+            reason = prior_report_block_reason(user, data['year'], data['period'])
+            if reason:
+                raise PermissionDenied(reason)
         if not assigned_report_can_continue(user, data['form'].pk, data['year'], data['period']):
             guard_new_work(user)
         if not user.department_id:

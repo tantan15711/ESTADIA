@@ -432,6 +432,9 @@ class ControlViewSet(viewsets.ViewSet):
         guard_version(item, values['obligation_version'])
         if item.state not in EDITABLE:
             raise PermissionDenied('La entrega está en revisión o aceptada; espera una devolución para corregirla.')
+        reason = submission_block_reason(item)
+        if reason:
+            raise PermissionDenied(reason)
         guard_delivery_capture(item, request.user)
         record = Record.objects.select_for_update().select_related('form').get(pk=reference.pk)
         if record.version != values['record_version']:

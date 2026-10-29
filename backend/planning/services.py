@@ -34,6 +34,7 @@ def static_plan_fields(user, supervisor=None):
 def evaluation_status(plan, user):
     """La evaluación es posterior al PAT y al informe final, nunca parte del borrador."""
     from oversight.models import Obligation
+    from oversight.services import prior_report_block_reason
     pat = Obligation.objects.filter(plan=plan, owner=plan.owner, window__kind='pat',
                                     window__year=plan.year, state='accepted').select_related('window').first()
     if not pat:
@@ -44,6 +45,10 @@ def evaluation_status(plan, user):
                                               window__year=plan.year, window__quarter=4, state='accepted').exists()
     if not final_report:
         return False, 'La evaluación requiere el informe del cuarto trimestre aceptado.'
+    if plan.year > 2026:
+        reason = prior_report_block_reason(plan.owner, plan.year, 4)
+        if reason:
+            return False, reason
     if plan.owner_id != user.pk:
         return False, 'Solo quien elaboró el PAT captura su evaluación.'
     return True, ''

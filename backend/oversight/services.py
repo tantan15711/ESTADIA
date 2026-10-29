@@ -95,6 +95,33 @@ def guard_window(item):
         raise PermissionDenied('Periodo cerrado. Solicita una prórroga o la habilitación al Titular de Planeación.')
 
 
+def prior_report_block_reason(owner, year, quarter):
+    """Desde 2027, cada trimestre exige el envío previo de todos los anteriores.
+
+    El sistema inicia con 2026/T4. Una exención vigente sustituye legítimamente
+    el envío; un borrador o un estado de revisión sin fecha de envío no lo hacen.
+    Los periodos heredados de 2026/T1-T3 solo bloquean si fueron asignados.
+    """
+    if quarter <= 1 or (year == 2026 and quarter == 4):
+        return ''
+    previous = {row.window.quarter: row for row in Obligation.objects.filter(
+        owner=owner, window__kind='report', window__year=year,
+        window__quarter__lt=quarter,
+    ).select_related('window')}
+    for number in range(1, quarter):
+        row = previous.get(number)
+        if not row and year == 2026:
+            continue
+        if not row:
+            return (f'Planeación debe asignarte el informe T{number} de {year} antes de que puedas '
+                    f'crear o enviar el T{quarter}. Solicita la asignación o una exención justificada.')
+        if not row.submitted_at and row.state != 'exempt':
+            return (f'Antes del informe T{quarter} de {year}, envía el informe T{number} '
+                    'o solicita a Planeación una exención justificada. '
+                    'Si el periodo venció, solicita una prórroga para entregarlo como tardío.')
+    return ''
+
+
 def submission_block_reason(item):
     """Un cierre manual tiene prioridad incluso ante correcciones o regularizacion.
 
@@ -109,11 +136,10 @@ def submission_block_reason(item):
         return 'El ejercicio ya cerró. Solicita al Titular de Planeación una reapertura individual con fecha límite.'
     if not item.window.enabled and not (historical and historical_allowed):
         return 'El Titular de Planeación deshabilitó los envíos de este periodo.'
-    if item.window.kind == 'report' and Obligation.objects.filter(
-        owner=item.owner, window__kind='report', window__year=item.window.year,
-        window__quarter__lt=item.window.quarter, state__in=EDITABLE,
-    ).exclude(pk=item.pk).exists():
-        return 'Presenta o corrige primero el informe del trimestre anterior que tienes asignado.'
+    if item.window.kind == 'report':
+        reason = prior_report_block_reason(item.owner, item.window.year, item.window.quarter)
+        if reason:
+            return reason
     return ''
 
 

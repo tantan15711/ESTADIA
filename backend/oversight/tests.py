@@ -337,12 +337,64 @@ class ControlTests(TestCase):
             supervisor=self.boss, plan=self.plan, entries=[{'id': str(uuid4())}])
         response = self.change('submit', item=later)
         self.assertEqual(response.status_code, 403)
-        self.assertIn('trimestre anterior', str(response.data))
+        self.assertIn('T1', str(response.data))
         first.state = 'boss'
-        first.save()
+        first.submitted_at = self.now
+        first.save(update_fields=['state', 'submitted_at'])
         # Ya presentado, aunque siga en revisión, no bloquea el siguiente.
         from .services import submission_block_reason
         self.assertEqual(submission_block_reason(later), '')
+
+    def test_future_quarters_require_every_prior_submission_or_exemption(self):
+        from .services import submission_block_reason
+        year = 2027
+        windows = [ReportingWindow.objects.create(kind='report', year=year, quarter=quarter,
+            opens_at=self.now-timedelta(days=2), closes_at=self.now+timedelta(days=2)) for quarter in range(1, 5)]
+        later = Obligation.objects.create(window=windows[3], owner=self.worker, department=self.area,
+                                          supervisor=self.boss, plan=self.plan)
+        self.assertIn('T1', submission_block_reason(later))
+        first = Obligation.objects.create(window=windows[0], owner=self.worker, department=self.area,
+                                          supervisor=self.boss, plan=self.plan, state='boss')
+        self.assertIn('T1', submission_block_reason(later))  # El estado solo no acredita un envío.
+        first.submitted_at = self.now
+        first.save(update_fields=['submitted_at'])
+        self.assertIn('T2', submission_block_reason(later))
+        second = Obligation.objects.create(window=windows[1], owner=self.worker, department=self.area,
+                                           supervisor=self.boss, plan=self.plan, state='exempt')
+        self.assertIn('T3', submission_block_reason(later))
+        Obligation.objects.create(window=windows[2], owner=self.worker, department=self.area,
+                                  supervisor=self.boss, plan=self.plan, state='correction', submitted_at=self.now)
+        self.assertEqual(submission_block_reason(later), '')
+        second.state = 'draft'
+        second.save(update_fields=['state'])
+        self.assertIn('T2', submission_block_reason(later))
+
+    def test_initial_2026_fourth_quarter_needs_no_earlier_reports(self):
+        from .services import submission_block_reason
+        window = ReportingWindow.objects.create(kind='report', year=2026, quarter=4,
+            opens_at=self.now-timedelta(days=2), closes_at=self.now+timedelta(days=2))
+        item = Obligation.objects.create(window=window, owner=self.worker, department=self.area,
+                                         supervisor=self.boss, plan=self.plan)
+        self.assertEqual(submission_block_reason(item), '')
+
+    def test_future_pat_evaluation_needs_prior_quarters_even_with_t4_accepted(self):
+        from planning.services import evaluation_status
+        year = 2027
+        plan = AnnualPlan.objects.create(owner=self.worker, department=self.area, year=year)
+        pat_window = ReportingWindow.objects.create(kind='pat', year=year, quarter=0,
+            opens_at=self.now-timedelta(days=2), closes_at=self.now+timedelta(days=2),
+            evaluation_date=timezone.localdate(), evaluation_open=True)
+        Obligation.objects.create(window=pat_window, owner=self.worker, department=self.area,
+                                  supervisor=self.boss, plan=plan, state='accepted')
+        windows = [ReportingWindow.objects.create(kind='report', year=year, quarter=quarter,
+            opens_at=self.now-timedelta(days=2), closes_at=self.now+timedelta(days=2)) for quarter in range(1, 5)]
+        Obligation.objects.create(window=windows[3], owner=self.worker, department=self.area,
+                                  supervisor=self.boss, plan=plan, state='accepted', submitted_at=self.now)
+        self.assertFalse(evaluation_status(plan, self.worker)[0])
+        for window in windows[:3]:
+            Obligation.objects.create(window=window, owner=self.worker, department=self.area,
+                                      supervisor=self.boss, plan=plan, state='boss', submitted_at=self.now)
+        self.assertTrue(evaluation_status(plan, self.worker)[0])
 
     def test_conflict_does_not_overwrite(self):
         response = self.post(f'transitions/{self.item.id}', {'version': 99, 'action': 'submit'})

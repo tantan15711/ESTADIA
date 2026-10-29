@@ -35,8 +35,8 @@ export default function CalendarPanel({ data, run, busy }) {
     </tbody></table></div>
     {!data.windows.length && <p className="empty">No hay periodos configurados.</p>}
     <form className="control-section" onSubmit={save}><h2><CalendarDays size={19} />{draft.id ? 'Editar periodo' : 'Nuevo periodo'}</h2><fieldset disabled={busy} className="control-grid">
-      <label>Formato<select value={draft.kind} disabled={!!draft.id} onChange={(e) => setDraft({ ...draft, kind: e.target.value, quarter: e.target.value === 'pat' ? 0 : 1, evaluation_date: '', evaluation_open: false })}><option value="pat">PAT</option><option value="report">Informe Trimestral</option></select></label>
-      <label>Ejercicio<input required type="number" min={FIRST_EXERCISE_YEAR} max="2100" value={draft.year} disabled={!!draft.id} onChange={(e) => set('year', Number(e.target.value))} /></label>
+      <label>Formato<select value={draft.kind} disabled={!!draft.id} onChange={(e) => setDraft({ ...draft, kind: e.target.value, quarter: e.target.value === 'pat' ? 0 : draft.year === FIRST_EXERCISE_YEAR ? 4 : 1, evaluation_date: '', evaluation_open: false })}><option value="pat">PAT</option><option value="report">Informe Trimestral</option></select></label>
+      <label>Ejercicio<input required type="number" min={FIRST_EXERCISE_YEAR} max="2100" value={draft.year} disabled={!!draft.id} onChange={(e) => setDraft({ ...draft, year: Number(e.target.value), quarter: draft.kind === 'pat' ? 0 : Number(e.target.value) === FIRST_EXERCISE_YEAR ? 4 : 1 })} /></label>
       {draft.kind === 'report' && <label>Trimestre<select value={draft.quarter} disabled={!!draft.id} onChange={(e) => set('quarter', Number(e.target.value))}>{[1, 2, 3, 4].map((q) => <option key={q} value={q}>{q}</option>)}</select></label>}
       <label>Apertura<input required type="datetime-local" value={draft.opens_at} onChange={(e) => set('opens_at', e.target.value)} /></label>
       <label>Cierre<input required type="datetime-local" value={draft.closes_at} onChange={(e) => set('closes_at', e.target.value)} /></label>

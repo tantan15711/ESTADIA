@@ -100,6 +100,25 @@ class DraftTests(TestCase):
         another_session.force_authenticate(self.owner)
         self.assertEqual(another_session.get(f'/api/v1/records/{saved.pk}/').data['data'], saved.data)
 
+    def test_new_report_cannot_skip_prior_quarter_from_2027(self):
+        now = timezone.now()
+        later = self.client.post('/api/v1/records/', self.payload(year=2027, period=2), format='json')
+        self.assertEqual(later.status_code, 403)
+        self.assertIn('T1', str(later.data))
+        window = ReportingWindow.objects.create(kind='report', year=2027, quarter=1,
+            opens_at=now-timedelta(days=1), closes_at=now+timedelta(days=1))
+        prior = Obligation.objects.create(window=window, owner=self.owner, department=self.department,
+                                          supervisor=self.director, state='draft')
+        self.assertEqual(self.client.post('/api/v1/records/', self.payload(year=2027, period=2), format='json').status_code, 403)
+        prior.state = 'boss'
+        prior.submitted_at = now
+        prior.save(update_fields=['state', 'submitted_at'])
+        self.assertEqual(self.client.post('/api/v1/records/', self.payload(year=2027, period=2), format='json').status_code, 201)
+
+    def test_initial_fourth_quarter_2026_can_be_created_without_prior_reports(self):
+        response = self.client.post('/api/v1/records/', self.payload(year=2026, period=4), format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+
     def test_quarterly_signatures_come_from_profile_and_creation_date(self):
         self.owner.first_name, self.owner.last_name = 'Ana', 'Pérez'
         self.owner.immediate_supervisor = self.director
