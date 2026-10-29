@@ -9,8 +9,8 @@ test('el informe espera la elección del PAT propio y mantiene fijo el año', as
   const other = '33333333-3333-4333-8333-333333333333';
   const action = '44444444-4444-4444-8444-444444444444';
   const plans = [
-    { id: first, owner: 1, year, responsible_name: 'Servicios Escolares', workflow_state: 'Aceptado', updated_at: '2026-09-01T00:00:00Z' },
-    { id: latest, owner: 1, year, responsible_name: 'Otro borrador', workflow_state: 'Borrador', updated_at: '2026-10-01T00:00:00Z' },
+    { id: first, owner: 1, year, responsible_name: 'Servicios Escolares', workflow_state: 'Aceptado', created_at: `${year}-09-01T15:30:00Z`, updated_at: `${year}-09-01T15:30:00Z` },
+    { id: latest, owner: 1, year, responsible_name: 'Otro borrador', workflow_state: 'Borrador', created_at: `${year}-10-01T17:00:00Z`, updated_at: `${year}-10-01T17:00:00Z` },
     { id: other, owner: 2, year, responsible_name: 'Otra persona', workflow_state: 'Aceptado', updated_at: '2026-10-02T00:00:00Z' },
   ];
   const viewed = [];
@@ -37,6 +37,8 @@ test('el informe espera la elección del PAT propio y mantiene fijo el año', as
   await expect(page.locator('input[name="quarter"]:checked')).toBeDisabled();
   await expect(page.getByLabel('PAT de este informe')).toBeVisible();
   await expect(page.getByLabel('PAT de este informe')).toHaveValue('');
+  await expect(page.locator(`select option[value="${first}"]`)).toContainText(`Creado 01/09/${year}, 09:30 (CDMX)`);
+  await expect(page.locator(`select option[value="${latest}"]`)).not.toContainText(latest.slice(0, 8));
   await expect(page.getByText(/No se cargarán acciones hasta que lo confirmes/)).toBeVisible();
   expect(viewed).toEqual([]);
   await expect(page.getByRole('option', { name: /Otra persona/ })).toHaveCount(0);

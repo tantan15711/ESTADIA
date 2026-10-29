@@ -1,6 +1,15 @@
 import { RefreshCw, Trash2 } from 'lucide-react';
 import { QUARTERS, compliance, isPatAction, monthYearLabel, quarterRange } from './model';
 
+function patCreationLabel(value) {
+  const createdAt = value ? new Date(value) : null;
+  if (!createdAt || Number.isNaN(createdAt.getTime())) return 'Fecha de creación no disponible';
+  return `Creado ${new Intl.DateTimeFormat('es-MX', {
+    timeZone: 'America/Mexico_City', day: '2-digit', month: '2-digit', year: 'numeric',
+    hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+  }).format(createdAt)} (CDMX)`;
+}
+
 /** Hoja del registro DP-RG.02. Reutiliza las clases sheet-* de ../pat/sheet.css. */
 export function SheetHeader() {
   return <header className="sheet-header"><img src="/uptap-logo.png" alt="Universidad Politécnica de Tapachula" /><div><small>Registro</small>Informe Trimestral</div></header>;
@@ -50,7 +59,7 @@ export function PatSyncStatus({ state, quarter, year, onRefresh, onPlan }) {
     {!!plans.length && <label>PAT de este informe
       <select value={planId} onChange={(e) => onPlan(e.target.value)}>
         <option value="">Selecciona el PAT correcto</option>
-        {plans.map((plan) => <option key={plan.id} value={plan.id}>PAT {plan.year} · {plan.responsible_name || plan.owner_name} · {plan.workflow_state || 'Borrador'} · {String(plan.id).slice(0, 8)}</option>)}
+        {plans.map((plan) => <option key={plan.id} value={plan.id}>PAT {plan.year} · {plan.responsible_name || plan.owner_name} · {plan.workflow_state || 'Borrador'} · {patCreationLabel(plan.created_at)}</option>)}
       </select></label>}
     {quarter && !!planId && <button type="button" onClick={onRefresh} disabled={status === 'loading'}><RefreshCw size={16} />Actualizar desde el PAT</button>}
   </div>;
