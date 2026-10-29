@@ -17,8 +17,8 @@ class WindowInput(StrictInputMixin, serializers.ModelSerializer):
     def validate(self, data):
         if not 2026 <= data['year'] <= 2100:
             raise serializers.ValidationError('El ejercicio debe estar entre 2026 y 2100.')
-        if (data['kind'] == 'pat' and data['quarter'] != 0) or (data['kind'] == 'report' and not 1 <= data['quarter'] <= 4):
-            raise serializers.ValidationError('PAT usa periodo 0; informes, trimestres 1 a 4.')
+        if (data['kind'] in {'pat', 'evaluation'} and data['quarter'] != 0) or (data['kind'] == 'report' and not 1 <= data['quarter'] <= 4):
+            raise serializers.ValidationError('PAT y evaluación usan periodo 0; informes, trimestres 1 a 4.')
         if data['opens_at'] >= data['closes_at']:
             raise serializers.ValidationError('El cierre debe ser posterior a la apertura.')
         if data['kind'] == 'pat':

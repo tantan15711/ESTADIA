@@ -289,6 +289,8 @@ class ControlViewSet(viewsets.ViewSet):
         values = parsed(BulkAssignmentInput, request.data)
         window = get_object_or_404(ReportingWindow.objects.select_for_update(), pk=values['window'])
         guard_version(window, values['version'])
+        if window.kind == 'evaluation':
+            raise ValidationError('La evaluación del PAT se habilita desde su propio periodo, sin asignar entregas.')
         # Las relaciones opcionales usan LEFT JOIN; PostgreSQL solo puede bloquear la cuenta.
         owners = list(get_user_model().objects.select_for_update(of=('self',)).filter(pk__in=values['owners'])
                       .select_related('department', 'immediate_supervisor'))
@@ -335,6 +337,8 @@ class ControlViewSet(viewsets.ViewSet):
         require_admin(request.user)
         values = parsed(AssignmentInput, request.data)
         window = get_object_or_404(ReportingWindow.objects.select_for_update(), pk=values['window'])
+        if window.kind == 'evaluation':
+            raise ValidationError('La evaluación del PAT se habilita desde su propio periodo, sin asignar entregas.')
         owner = get_object_or_404(get_user_model().objects.select_related('immediate_supervisor', 'department'), pk=values['owner'], is_active=True)
         if not owner.immediate_supervisor_id:
             raise ValidationError('Configura el jefe inmediato predeterminado en Administración → Usuarios antes de asignar la entrega.')

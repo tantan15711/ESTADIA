@@ -32,13 +32,23 @@ def static_plan_fields(user, supervisor=None):
 
 
 def evaluation_status(plan, user):
-    """La evaluación es posterior al PAT y al informe final, nunca parte del borrador."""
-    from oversight.models import Obligation
+    """Solo el PAT oficial más reciente se evalúa dentro del plazo abierto por Planeación."""
+    from oversight.models import Obligation, ReportingWindow
     from oversight.services import prior_report_block_reason
+    if plan.owner_id != user.pk:
+        return False, 'Solo quien elaboró el PAT captura su evaluación.'
+    latest = Obligation.objects.filter(owner=plan.owner, window__kind='pat', state='accepted',
+                                       plan__isnull=False).select_related('window').order_by('-window__year', '-updated_at', '-pk').first()
+    if latest and latest.plan_id != plan.pk:
+        return False, 'La evaluación solo se captura en tu PAT aceptado más reciente.'
     pat = Obligation.objects.filter(plan=plan, owner=plan.owner, window__kind='pat',
                                     window__year=plan.year, state='accepted').select_related('window').first()
     if not pat:
         return False, 'El PAT debe estar aceptado antes de evaluarse.'
+    now = timezone.now()
+    period = ReportingWindow.objects.filter(kind='evaluation', year=plan.year, quarter=0).first()
+    if not period or not period.enabled or now < period.opens_at or now > period.closes_at:
+        return False, 'Planeación debe habilitar el periodo de evaluación del PAT; verifica su plazo de cierre.'
     final_report = Obligation.objects.filter(owner=plan.owner, plan=plan, window__kind='report',
                                               window__year=plan.year, window__quarter=4, state='accepted').exists()
     if not final_report:
@@ -47,8 +57,6 @@ def evaluation_status(plan, user):
         reason = prior_report_block_reason(plan.owner, plan.year, 4)
         if reason:
             return False, reason
-    if plan.owner_id != user.pk:
-        return False, 'Solo quien elaboró el PAT captura su evaluación.'
     return True, ''
 
 

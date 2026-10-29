@@ -66,10 +66,12 @@ se conserva aunque cambie la jefatura predeterminada después.
 
 ## Evaluación anual
 
-La segunda hoja evalúa el mismo ejercicio del PAT, después de que Planeación
-acepta su informe del cuarto trimestre. En 2026 basta T4; desde 2027 también
-deben haberse enviado los tres informes anteriores o contar con exención vigente.
-La fecha prevista del periodo PAT es una referencia y no bloquea la captura. Antes de la aceptación la hoja
+La segunda hoja evalúa el mismo ejercicio del PAT aceptado más reciente, después
+de que Planeación acepta su informe del cuarto trimestre. En 2026 basta T4;
+desde 2027 también deben haberse enviado los tres informes anteriores o contar
+con exención vigente. Planeación debe abrir un periodo independiente de
+**Evaluación del PAT**; solo se puede guardar durante su plazo. La fecha prevista
+del periodo PAT es una referencia y no bloquea la captura. Antes de la apertura la hoja
 es de solo lectura; el borrador y el envío del PAT no reciben narrativas de
 evaluación. `POST /api/v1/annual-plans/{id}/evaluation/` guarda exclusivamente
 logros, causas y decisiones con control de versión. La columna de avance de

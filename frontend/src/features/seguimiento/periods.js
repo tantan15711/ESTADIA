@@ -4,8 +4,8 @@ export const FIRST_EXERCISE_YEAR = 2026;
 export function nextWindowPeriod(windows = []) {
   const existing = new Set(windows.map(({ kind, year, quarter }) => `${kind}:${year}:${quarter}`));
   for (let year = FIRST_EXERCISE_YEAR; year <= 2100; year += 1) {
-    const periods = year === FIRST_EXERCISE_YEAR ? [['pat', 0], ['report', 4]]
-      : [['pat', 0], ['report', 1], ['report', 2], ['report', 3], ['report', 4]];
+    const periods = year === FIRST_EXERCISE_YEAR ? [['pat', 0], ['report', 4], ['evaluation', 0]]
+      : [['pat', 0], ['report', 1], ['report', 2], ['report', 3], ['report', 4], ['evaluation', 0]];
     for (const [kind, quarter] of periods) {
       if (!existing.has(`${kind}:${year}:${quarter}`)) return { kind, year, quarter };
     }
