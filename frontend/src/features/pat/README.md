@@ -66,9 +66,10 @@ se conserva aunque cambie la jefatura predeterminada después.
 
 ## Evaluación anual
 
-La segunda hoja evalúa el mismo ejercicio del PAT, después de aceptar su informe
-del cuarto trimestre. El Titular de Planeación debe marcar **Abrir evaluación anual** en el
-periodo PAT y llegar a la fecha de evaluación configurada. Antes de eso la hoja
+La segunda hoja evalúa el mismo ejercicio del PAT, después de que Planeación
+acepta su informe del cuarto trimestre. En 2026 basta T4; desde 2027 también
+deben haberse enviado los tres informes anteriores o contar con exención vigente.
+La fecha prevista del periodo PAT es una referencia y no bloquea la captura. Antes de la aceptación la hoja
 es de solo lectura; el borrador y el envío del PAT no reciben narrativas de
 evaluación. `POST /api/v1/annual-plans/{id}/evaluation/` guarda exclusivamente
 logros, causas y decisiones con control de versión. La columna de avance de

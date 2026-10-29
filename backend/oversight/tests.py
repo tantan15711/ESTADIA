@@ -138,8 +138,8 @@ class ControlTests(TestCase):
                    'realized_months': [{'action': str(self.activity.pk), 'months': [timezone.localdate().month]}]}
         self.client.force_authenticate(self.worker)
         self.assertEqual(self.client.post(url, payload, format='json').status_code, 403)
-        self.window.evaluation_open = True
-        self.window.save()
+        self.window.evaluation_date = timezone.localdate() + timedelta(days=30)
+        self.window.save(update_fields=['evaluation_date'])
         self.assertEqual(self.client.post(url, payload, format='json').status_code, 403)
         final_window = ReportingWindow.objects.create(kind='report', year=self.year, quarter=4,
             opens_at=self.now-timedelta(days=2), closes_at=self.now+timedelta(days=2),

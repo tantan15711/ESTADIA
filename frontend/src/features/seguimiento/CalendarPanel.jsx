@@ -40,9 +40,8 @@ export default function CalendarPanel({ data, run, busy }) {
       {draft.kind === 'report' && <label>Trimestre<select value={draft.quarter} disabled={!!draft.id} onChange={(e) => set('quarter', Number(e.target.value))}>{[1, 2, 3, 4].map((q) => <option key={q} value={q}>{q}</option>)}</select></label>}
       <label>Apertura<input required type="datetime-local" value={draft.opens_at} onChange={(e) => set('opens_at', e.target.value)} /></label>
       <label>Cierre<input required type="datetime-local" value={draft.closes_at} onChange={(e) => set('closes_at', e.target.value)} /></label>
-      {draft.kind === 'pat' && <label>Fecha de evaluación del PAT<input required type="date" value={draft.evaluation_date || ''} onChange={(e) => set('evaluation_date', e.target.value)} /></label>}
+      {draft.kind === 'pat' && <label>Fecha prevista de evaluación (referencia)<input required type="date" value={draft.evaluation_date || ''} onChange={(e) => set('evaluation_date', e.target.value)} /></label>}
       <label className="control-check"><input type="checkbox" checked={draft.enabled} onChange={(e) => set('enabled', e.target.checked)} />Captura habilitada</label>
-      {draft.kind === 'pat' && <label className="control-check"><input type="checkbox" checked={draft.evaluation_open || false} onChange={(e) => set('evaluation_open', e.target.checked)} />Abrir evaluación anual después del cuarto informe aceptado</label>}
     </fieldset><div className="control-actions"><button className="primary" disabled={busy}><Save size={17} />Guardar periodo</button>{draft.id && <button type="button" onClick={() => setDraft(empty(data.windows))}>Cancelar</button>}</div></form>
     <form className="control-section" onSubmit={(e) => { e.preventDefault(); run(() => controlApi.assignBulk({ window: assignment.window, version: selectedWindow.version, owners: pending })); }}>
       <h2><UserPlus size={19} />Habilitar entregas</h2>

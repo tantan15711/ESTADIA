@@ -18,8 +18,9 @@ pero no gestionar cuentas, permisos de envio ni dictamenes de cumplimiento o gob
    En Usuarios, seleccionar un director y guardar el grupo de trabajadores de
    su área. El jefe predeterminado se aplica a entregas futuras.
 2. Configurar los periodos en Calendario: apertura y cierre para ambos formatos.
-   Solo el PAT pide fecha de evaluación anual; los informes trimestrales no la
-   usan. T4 permite elegir corte de diciembre.
+   Solo el PAT pide una fecha prevista de evaluación anual como referencia; los
+   informes trimestrales no la usan. La evaluación se habilita al aceptar T4,
+   sin una apertura manual adicional. T4 permite elegir corte de diciembre.
 3. Guardar el periodo no asigna entregas. En Calendario > Habilitar entregas,
    elegir el periodo y marcar uno, varios o todos los trabajadores y directores
    elegibles. El servidor valida todo el grupo y crea las entregas en una sola

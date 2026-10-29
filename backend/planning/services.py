@@ -39,8 +39,6 @@ def evaluation_status(plan, user):
                                     window__year=plan.year, state='accepted').select_related('window').first()
     if not pat:
         return False, 'El PAT debe estar aceptado antes de evaluarse.'
-    if not pat.window.evaluation_open or timezone.localdate() < pat.window.evaluation_date:
-        return False, 'Planeación aún no ha abierto la evaluación anual.'
     final_report = Obligation.objects.filter(owner=plan.owner, plan=plan, window__kind='report',
                                               window__year=plan.year, window__quarter=4, state='accepted').exists()
     if not final_report:
