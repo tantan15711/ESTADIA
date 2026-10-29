@@ -172,6 +172,11 @@ export function buildInformeTrimestralPdf(report, assets = {}) {
     const notInPlan = a.in_pat === 'no' || (planned !== '' && Number(planned) === 0);
     const percentText = percent !== null ? `${percent}%` : (notInPlan && (a.done ?? '') !== '' ? 'N/A' : '');
     const withUnit = (value) => (value === '' || value == null ? '' : `${value}${a.unit ? ` ${a.unit}` : ''}`);
+    const monthly = Boolean(a.scheduled_month || a.completion);
+    const programmedLabel = monthly ? 'Mes programado:' : 'Programado (P):';
+    const realizedLabel = monthly ? 'Estado:' : 'Realizado (R):';
+    const programmedValue = monthly ? MONTHS_ES[Number(a.scheduled_month) - 1] || '' : withUnit(planned);
+    const realizedValue = monthly ? a.completion === 'si' ? 'Cumplido' : a.completion === 'no' ? 'Incumplido' : '' : withUnit(a.done);
     const link = a.evidence_url ? { url: a.evidence_url } : {};
 
     table([
@@ -179,12 +184,14 @@ export function buildInformeTrimestralPdf(report, assets = {}) {
         label('Acción especificada en el PAT\n(Marcar con una X)', G1, { colSpan: 4, rowSpan: 2 }),
         label('SI', G1), label('NO', G1)],
       [cell(mark(a.in_pat, 'si'), { halign: 'center', fontStyle: 'bold', minCellHeight: 14 }), cell(mark(a.in_pat, 'no'), { halign: 'center', fontStyle: 'bold' })],
-      ...contentRows(doc, a.pat_action, full, 10, 39),
+      ...contentRows(doc, a.scheduled_month
+        ? `${a.pat_action}\nMes programado: ${MONTHS_ES[Number(a.scheduled_month) - 1]}`
+        : a.pat_action, full, 10, 39),
       [label('Descripción de Actividades Desarrolladas', G1, { colSpan: 9 }, { minCellHeight: 20 })],
       ...contentRows(doc, a.description, full, 10, 50),
-      [label('Programado (P):', G2, { colSpan: 2 }, { minCellHeight: 27.7 }), label('Realizado (R):', G2, { colSpan: 2 }),
+      [label(programmedLabel, G2, { colSpan: 2 }, { minCellHeight: 27.7 }), label(realizedLabel, G2, { colSpan: 2 }),
         label('Cumplimiento\n((R/P)*100):', G2), label('Justificación de incumplimiento', G2, { colSpan: 4 })],
-      [cell(withUnit(planned), { fontSize: 9, valign: 'top', minCellHeight: 42.6 }, { colSpan: 2 }), cell(withUnit(a.done), { fontSize: 9, valign: 'top' }, { colSpan: 2 }),
+      [cell(programmedValue, { fontSize: 9, valign: 'top', minCellHeight: 42.6 }, { colSpan: 2 }), cell(realizedValue, { fontSize: 9, valign: 'top' }, { colSpan: 2 }),
         cell(percentText, { fontSize: 9, valign: 'top' }), cell(a.shortfall_reason, { fontSize: 9, valign: 'top' }, { colSpan: 4 })],
       [label('Impacto de la actividad:', G2, { colSpan: 2, rowSpan: 3 }, { halign: 'left' }), cell(a.impact, { valign: 'top' }, { colSpan: 4, rowSpan: 3 }),
         cell('Destacar\npara informe\nde Gobierno', { fontStyle: 'bold', halign: 'center', minCellHeight: 36, cellPadding: { top: 2, bottom: 2, left: 1, right: 1 } }, { colSpan: 3 })],

@@ -18,7 +18,7 @@ export function GeneralFields({ draft, department, onChange, disabled, repeated 
   </div></fieldset>;
 }
 
-export function ActionTable({ actions, references, disabled, canEvaluate = false, reviewIssues = {}, reviewable = false, reviewNotes = {}, reviewBusy = false, onReviewNoteChange, onChange, onEvaluationMonthChange, onArchive }) {
+export function ActionTable({ actions, references, disabled, reviewIssues = {}, reviewable = false, reviewNotes = {}, reviewBusy = false, onReviewNoteChange, onChange, onArchive }) {
   return <table className="sheet-actions"><colgroup><col className="alignment-col" span="3" /><col className="action-col" /><col className="month-col" span="12" /><col className="unit-col" /><col className="quantity-col" /><col className="progress-col" /></colgroup><thead>
     <tr><th rowSpan="2">EJE / ESTRATEGIA PIDE</th><th rowSpan="2">CAT / IND DE CAT CACEI</th><th rowSpan="2">ÁMBITO / INDICADOR / CRITERIO SEAES</th><th rowSpan="2">ACCIONES</th><th colSpan="12">CALENDARIO / MESES</th><th colSpan="2">META</th><th>AVANCE</th></tr>
     <tr>{MONTHS.map((m) => <th key={m} title={m}>{m[0]}</th>)}<th>Unidad<br />de<br />medida</th><th>Programado / Realizado</th><th>Porcentaje de cumplimiento</th></tr>
@@ -31,10 +31,10 @@ export function ActionTable({ actions, references, disabled, canEvaluate = false
     <td><textarea aria-label="Acción" value={a.description} maxLength={5000} rows={5} disabled={disabled} onChange={(e) => onChange(a.key, { ...a, description: e.target.value })} />{!disabled && <button type="button" className="icon-button sheet-archive" title="Archivar acción" aria-label="Archivar acción" onClick={() => onArchive(a)}><Archive size={15} /></button>}</td>
     {MONTHS.map((m, i) => <td key={m} className="month-cell"><div className={`month-stack${a.months.includes(i + 1) ? ' scheduled' : ''}${a.realized_months?.includes(i + 1) ? ' realized' : ''}`}>
       <label className="month-half planned-half" title={`${m}: programado en acción ${a.number || index + 1}`}><input type="checkbox" aria-label={`${m} programado, acción ${a.number || index + 1}`} checked={a.months.includes(i + 1)} disabled={disabled} onChange={() => onChange(a.key, { ...a, months: a.months.includes(i + 1) ? a.months.filter((v) => v !== i + 1) : [...a.months, i + 1].sort((x, y) => x - y) })} /></label>
-      <label className="month-half realized-half" title={`${m}: realizado en evaluación de acción ${a.number || index + 1}`}><input type="checkbox" aria-label={`${m} realizado, acción ${a.number || index + 1}`} checked={a.realized_months?.includes(i + 1) || false} disabled={!canEvaluate} onChange={() => onEvaluationMonthChange(a.key, i + 1)} /></label>
+      <label className="month-half realized-half" title={`${m}: realización confirmada en un informe aceptado`}><input type="checkbox" aria-label={`${m} realizado, acción ${a.number || index + 1}`} checked={a.realized_months?.includes(i + 1) || false} disabled readOnly /></label>
     </div></td>)}
     <td className="unit-cell"><textarea aria-label="Unidad de medida" value={a.unit} maxLength={150} disabled={disabled} onChange={(e) => onChange(a.key, { ...a, unit: e.target.value })} /></td>
-    <td className="quantity-cell"><div className="quantity-stack"><div title="Meses programados">{planned}</div><div title="Meses realizados en la evaluación anual">{realized}</div></div></td>
+    <td className="quantity-cell"><div className="quantity-stack"><div title="Meses programados">{planned}</div><div title="Actividades confirmadas en informes aceptados">{realized}</div></div></td>
     <td title="(100 / meses programados) × meses realizados; Planeación determina el cumplimiento final">{percentage === null ? '' : `${percentage}%`}</td>
   </tr>{(reviewable || reviewIssues[String(a.id)]) && <tr className="pat-observation-row"><td colSpan="19">
     {reviewIssues[String(a.id)] && <p className="error">Corrección solicitada para la acción {a.number || index + 1}: {reviewIssues[String(a.id)]}</p>}

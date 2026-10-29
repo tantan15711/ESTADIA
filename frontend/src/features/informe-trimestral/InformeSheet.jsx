@@ -1,5 +1,5 @@
 import { RefreshCw, Trash2 } from 'lucide-react';
-import { QUARTERS, compliance, isPatAction, monthYearLabel, quarterRange } from './model';
+import { MONTHS_ES, QUARTERS, compliance, isPatAction, monthYearLabel, quarterRange } from './model';
 
 function patCreationLabel(value) {
   const createdAt = value ? new Date(value) : null;
@@ -15,9 +15,9 @@ export function SheetHeader() {
   return <header className="sheet-header"><img src="/uptap-logo.png" alt="Universidad Politécnica de Tapachula" /><div><small>Registro</small>Informe Trimestral</div></header>;
 }
 
-function YesNo({ label, name, value, onChange, locked = false }) {
+function YesNo({ label, name, value, onChange, locked = false, options = [['si', 'SÍ'], ['no', 'NO']] }) {
   return <span className="informe-yesno" role="radiogroup" aria-label={label}>
-    {[['si', 'SÍ'], ['no', 'NO']].map(([option, text]) => <label key={option}>
+    {options.map(([option, text]) => <label key={option}>
       <input type="radio" name={name} value={option} checked={value === option} disabled={locked} onChange={() => onChange(option)} />{text}
     </label>)}
   </span>;
@@ -51,7 +51,7 @@ export function PatSyncStatus({ state, quarter, year, onRefresh, onPlan }) {
   else if (quarter && status === 'none') text = `No encontré un PAT ${year} a tu nombre. Solicita que se registre antes de guardar este informe.`;
   else if (quarter && status === 'error') text = `No se pudo consultar el PAT: ${message}`;
   else if (quarter && status === 'ready') text = count
-    ? `Se cargaron ${count} ${count === 1 ? 'acción' : 'acciones'} programadas en el trimestre ${quarter}. Reporta el avance realizado (R) de cada una.`
+    ? `Se cargaron ${count} ${count === 1 ? 'actividad' : 'actividades'} programadas o pendientes para el trimestre ${quarter}. Indica si cada una se cumplió.`
     : `Tu PAT ${year} no tiene acciones programadas en el trimestre ${quarter}. Puedes agregar acciones que no estaban en el PAT.`;
   else if (quarter) text = 'Informe guardado. Revisa el PAT seleccionado antes de actualizar sus acciones.';
   return <div className={`informe-pat-status${status === 'error' ? ' is-error' : ''}`} role="status">
@@ -70,6 +70,10 @@ export function ActionBlock({ action, index, report, references = [], reviewIssu
   const isPat = isPatAction(action);
   const set = (field) => (e) => onChange(action.key, { ...action, [field]: e.target.value });
   const setValue = (field) => (value) => onChange(action.key, { ...action, [field]: value });
+  const setCompletion = (value) => onChange(action.key, {
+    ...action, completion: value, planned: isPat ? '1' : '0', done: value === 'si' ? '1' : value === 'no' ? '0' : '',
+    ...(value === 'no' ? { done_date: '', impact: '', evidence_url: '', highlight: '' } : { shortfall_reason: '' }),
+  });
   // Se guarda el id del catálogo y su código, para que el PDF no dependa de volver a consultarlo.
   const setReference = (field) => (e) => {
     const reference = references.find((r) => String(r.id) === e.target.value);
@@ -92,7 +96,8 @@ export function ActionBlock({ action, index, report, references = [], reviewIssu
   return <section className="informe-action" aria-label={`Acción ${index + 1}`}>
     {reviewIssue && <p className="error">Corrección solicitada por {reviewIssue.actor}: {reviewIssue.comment}</p>}
     <div className="informe-action-head">
-      <span>Acción {action.number || index + 1}<em className={`informe-badge${isPat ? ' is-pat' : ''}`}>{isPat ? 'Del PAT' : 'Fuera del PAT'}</em></span>
+      <span>Acción {action.number || index + 1}{action.scheduled_month && ` · Programada para ${MONTHS_ES[Number(action.scheduled_month) - 1]}`}
+        <em className={`informe-badge${isPat ? ' is-pat' : ''}`}>{isPat ? 'Del PAT' : 'Fuera del PAT'}</em></span>
       {!isPat && <button type="button" className="icon-button" title={`Quitar acción ${index + 1}`} aria-label={`Quitar acción ${index + 1}`} onClick={() => onRemove(action.key)}><Trash2 size={16} /></button>}
     </div>
     <div className="informe-grid">
@@ -107,26 +112,32 @@ export function ActionBlock({ action, index, report, references = [], reviewIssu
       <label className="wide" htmlFor={id('description')}>Descripción de actividades desarrolladas
         <textarea id={id('description')} rows={6} maxLength={10000} value={action.description} onChange={set('description')} />
       </label>
-      <label htmlFor={id('planned')}>Programado (P){isPat ? ' *' : ''}
+      {action.legacy ? <><label htmlFor={id('planned')}>Programado (P){isPat ? ' *' : ''}
         <small>{isPat ? `Meta del trimestre${action.unit ? ` (${action.unit})` : ''}.` : 'Fuera del PAT: P = 0.'}</small>
         <input id={id('planned')} type="number" min="0" step="0.01" readOnly={!isPat} required={isPat} value={isPat ? action.planned : '0'} onChange={set('planned')} />
       </label>
       <label htmlFor={id('done')}>Realizado (R) *<small>Lo realizado en el trimestre{action.unit ? ` (${action.unit})` : ''}.</small>
         <input id={id('done')} type="number" min="0" step="0.01" required value={action.done} onChange={set('done')} /></label>
-      <div className="informe-field">Cumplimiento ((R/P)*100)<output className="informe-percent" aria-label={`Cumplimiento de la acción ${index + 1}`}>{percentText}</output></div>
-      <label className="wide" htmlFor={id('shortfall')}>Justificación de incumplimiento
+      <div className="informe-field">Cumplimiento ((R/P)*100)<output className="informe-percent" aria-label={`Cumplimiento de la acción ${index + 1}`}>{percentText}</output></div></>
+        : <div className="informe-field wide">Estado de esta actividad *
+          <YesNo label={`Cumplimiento de la acción ${index + 1}`} name={id('completion')} value={action.completion}
+            onChange={setCompletion} options={[["si", "Cumplido"], ["no", "Incumplido"]]} />
+        </div>}
+      {(action.legacy || action.completion === 'no') && <label className="wide" htmlFor={id('shortfall')}>Justificación de incumplimiento
         <textarea id={id('shortfall')} rows={3} maxLength={5000} value={action.shortfall_reason} onChange={set('shortfall_reason')} />
-      </label>
-      <label className="wide" htmlFor={id('impact')}>Impacto de la actividad
-        <textarea id={id('impact')} rows={4} maxLength={5000} value={action.impact} onChange={set('impact')} />
-      </label>
-      <div className="informe-field">Destacar para informe de Gobierno
-        <YesNo label={`Destacar acción ${index + 1} para informe de Gobierno`} name={id('highlight')} value={action.highlight} onChange={setValue('highlight')} />
-      </div>
-      <label htmlFor={id('date')}>Fecha de realización<input id={id('date')} type="date" min={range.min} max={range.max} value={action.done_date} onChange={set('done_date')} /></label>
-      <label className="wide" htmlFor={id('evidence')}>Evidencia fotográfica (enlace a Drive)
-        <input id={id('evidence')} type="url" placeholder="https://drive.google.com/..." value={action.evidence_url} onChange={set('evidence_url')} />
-      </label>
+      </label>}
+      {(action.legacy || action.completion === 'si') && <>
+        <label className="wide" htmlFor={id('impact')}>Impacto de la actividad
+          <textarea id={id('impact')} rows={4} maxLength={5000} value={action.impact} onChange={set('impact')} />
+        </label>
+        <div className="informe-field">Destacar para informe de Gobierno
+          <YesNo label={`Destacar acción ${index + 1} para informe de Gobierno`} name={id('highlight')} value={action.highlight} onChange={setValue('highlight')} />
+        </div>
+        <label htmlFor={id('date')}>Fecha de realización<input id={id('date')} type="date" min={range.min} max={range.max} value={action.done_date} onChange={set('done_date')} /></label>
+        <label className="wide" htmlFor={id('evidence')}>Evidencia fotográfica (enlace a Drive)
+          <input id={id('evidence')} type="url" placeholder="https://drive.google.com/..." value={action.evidence_url} onChange={set('evidence_url')} />
+        </label>
+      </>}
     </div>
   </section>;
 }

@@ -35,6 +35,7 @@ export default function QuarterlyReportPage() {
   const [report, setReport] = useState(() => newReport(user));
   const [record, setRecord] = useState(null);
   const [references, setReferences] = useState([]);
+  const [priorDeliveries, setPriorDeliveries] = useState([]);
   const [patState, setPatState] = useState(IDLE);
   const [formDefinition, setFormDefinition] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -71,7 +72,8 @@ export default function QuarterlyReportPage() {
     let active = true;
     setLoading(true); setLoadError(''); setError(''); setConflict(false); setSaved(false); setSubmitted(false); setPatState(IDLE);
     // Si el catálogo no carga, PIDE/CACEI/SEAES caen a texto libre en vez de bloquear el informe.
-    Promise.all([patApi.alignments().catch(() => []), id ? recordsApi.get(id) : null, id ? null : controlApi.load()]).then(async ([catalog, saved, control]) => {
+    Promise.all([patApi.alignments().catch(() => []), id ? recordsApi.get(id) : null,
+      id ? controlApi.load().catch(() => null) : controlApi.load()]).then(async ([catalog, saved, control]) => {
       if (!active) return;
       if (saved && saved.form !== 'informe-trimestral') throw new Error('El registro no es un Informe Trimestral.');
       const assigned = control ? nextAssignedPeriod(control.obligations, user.id, 'report') : null;
@@ -80,7 +82,7 @@ export default function QuarterlyReportPage() {
       if (!active) return;
       const stalePlan = Boolean(saved?.can_edit && loaded.pat_plan_id
         && !plans.some((plan) => String(plan.id) === loaded.pat_plan_id));
-      setReferences(catalog); setRecord(saved); setReport(loaded); setDirty(false);
+      setReferences(catalog); setPriorDeliveries(control?.obligations || []); setRecord(saved); setReport(loaded); setDirty(false);
       setPatState({ status: stalePlan ? 'error' : saved && !saved.can_edit ? 'saved' : plans.length ? loaded.pat_plan_id ? 'saved' : 'choose' : loaded.quarter ? 'none' : 'idle',
         plans, planId: stalePlan ? '' : loaded.pat_plan_id, count: loaded.actions.filter(isPatAction).length,
         message: stalePlan ? 'El PAT guardado no pertenece a este responsable y ejercicio. Selecciona el PAT correcto y actualiza las acciones.' : '' });
@@ -114,7 +116,7 @@ export default function QuarterlyReportPage() {
       }
       const plan = await patApi.get(chosen.id);
       if (token !== syncToken.current) return;
-      const fresh = actionsFromPat(plan, quarter, references);
+      const fresh = actionsFromPat(plan, quarter, references, priorDeliveries);
       setReport((current) => ({ ...current, pat_plan_id: String(chosen.id), actions: mergeActions(current.actions, fresh, { carry }) }));
       setPatState({ status: 'ready', plans: mine, planId: String(chosen.id), count: fresh.length, message: '' });
       setDirty(true); setSaved(false);
@@ -132,6 +134,10 @@ export default function QuarterlyReportPage() {
   // Solo se pueden quitar las acciones agregadas a mano: las del PAT son obligatorias.
   const removeAction = (key) => changeField('actions', report.actions.filter((a) => a.key !== key || isPatAction(a)));
   const refresh = (planId) => {
+    if (record && !record.data?.reporting_mode && report.actions.length) {
+      setError('Este informe histórico conserva sus capturas por acción. Continúa editándolo sin actualizar desde el PAT.');
+      return;
+    }
     const selected = planId ?? (patState.planId || report.pat_plan_id);
     if (selected !== report.pat_plan_id && report.actions.some((action) => isPatAction(action) && hasData(action))
       && !window.confirm('Cambiar de PAT reemplazará las acciones ya capturadas que no estén en el nuevo. ¿Continuar?')) return;

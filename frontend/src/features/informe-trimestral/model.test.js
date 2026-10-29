@@ -45,19 +45,32 @@ test('las acciones conservan su identificador al guardar y sincronizar el PAT', 
   assert.equal(payload.data.actions[0].entry_id, first.entry_id);
 });
 
-test('antes de preparar exige fecha y causa cuando corresponde', () => {
+test('cada mes programado tiene bloque propio y el incumplido reaparece después', () => {
+  const plan = { id: 'pat-2026', year: 2026, actions: [{ id: 'accion-1', number: 1,
+    description: 'Inventario', unit: 'Documento', months: [8, 9, 10], is_active: true }] };
+  assert.deepEqual(actionsFromPat(plan, 3).map((a) => a.scheduled_month), ['8', '9']);
+  const previous = [{ kind: 'report', state: 'planning', submitted_at: '2026-10-01T12:00:00Z',
+    plan: 'pat-2026', year: 2026, quarter: 3,
+    entries: [{ action: 'accion-1', scheduled_month: 8, realized: '0' },
+      { action: 'accion-1', scheduled_month: 9, realized: '1' }] }];
+  assert.deepEqual(actionsFromPat(plan, 4, [], previous).map((a) => a.scheduled_month), ['8', '10']);
+});
+
+test('antes de preparar exige estado, fecha si cumplió y justificación si incumplió', () => {
   const report = { quarter: '1', pat_plan_id: 'pat', work_area: 'Área', prepared_by: 'Ana', report_date: '2026-04-01', approved_by: 'Luis', actions: [{ ...newAction(), in_pat: 'no',
-    pat_action: 'Extra', unit: 'Eventos', description: 'Resultado', done: '2', planned: '0', done_date: '', shortfall_reason: '' }] };
+    pat_action: 'Extra', unit: 'Eventos', description: 'Resultado', done_date: '', shortfall_reason: '' }] };
+  assert.match(pendingIssues(report).join(' '), /cumplió o incumplió/);
+  report.actions[0].completion = 'si';
   assert.match(pendingIssues(report).join(' '), /fecha de realización/);
-  report.actions[0].done = '0';
-  assert.match(pendingIssues(report).join(' '), /explica por qué no se realizó/);
+  report.actions[0].completion = 'no';
+  assert.match(pendingIssues(report).join(' '), /justifica el incumplimiento/);
   report.actions[0].shortfall_reason = 'Se pospuso';
   assert.deepEqual(pendingIssues(report), []);
 });
 
 test('evidencia solo por Drive y fecha dentro del trimestre', () => {
   const report = { year: '2026', quarter: '1', pat_plan_id: 'pat', work_area: 'Área', prepared_by: 'Ana', report_date: '2026-04-01', approved_by: 'Luis', actions: [{ ...newAction(), in_pat: 'no',
-    pat_action: 'Extra', unit: 'Eventos', description: 'Resultado', done: '2', done_date: '2026-04-01',
+    pat_action: 'Extra', unit: 'Eventos', description: 'Resultado', completion: 'si', done_date: '2026-04-01',
     evidence_url: 'https://example.org/foto' }] };
   assert.match(pendingIssues(report).join(' '), /fecha debe corresponder/);
   assert.match(pendingIssues(report).join(' '), /Google Drive/);

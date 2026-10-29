@@ -19,7 +19,7 @@ export function monthYearLabel(value) {
 }
 
 /** Campos que captura la persona; son los únicos que se conservan al volver a consultar el PAT. */
-const USER_FIELDS = ['planned', 'done', 'description', 'shortfall_reason', 'impact', 'highlight', 'done_date', 'evidence_url'];
+const USER_FIELDS = ['completion', 'planned', 'done', 'description', 'shortfall_reason', 'impact', 'highlight', 'done_date', 'evidence_url'];
 
 /** El key es solo de React (listas y reordenamiento); nunca se envía al servidor. */
 export function newAction() {
@@ -32,7 +32,7 @@ export function newAction() {
     pat_action: '', // texto de la acción especificada en el PAT (o descripción de la que no está en el PAT)
     pat_action_id: '', // id de la acción del PAT; vacío si la acción no estaba en el PAT
     unit: '', pat_annual: '', // unidad y meses anuales programados en el PAT al momento de cargarla
-    description: '', planned: '', done: '', shortfall_reason: '', impact: '',
+    description: '', scheduled_month: '', completion: '', planned: '', done: '', shortfall_reason: '', impact: '',
     highlight: '', // 'si' | 'no' | '' (destacar para informe de Gobierno)
     done_date: '', evidence_url: '',
   };
@@ -78,8 +78,9 @@ export function fromServer(record) {
     pat_plan_id: text(data.pat_plan_id),
     actions: source.map((a) => {
       const entryId = a.entry_id || crypto.randomUUID();
-      return Object.fromEntries(Object.keys(blank).map((field) => (
-        [field, field === 'key' ? entryId : field === 'entry_id' ? entryId : text(a[field])])));
+      return { ...Object.fromEntries(Object.keys(blank).map((field) => (
+        [field, field === 'key' ? entryId : field === 'entry_id' ? entryId : text(a[field])]))),
+        legacy: !record.data?.reporting_mode };
     }),
   };
 }
@@ -102,7 +103,8 @@ export function toPayload(report, previousData = {}) {
       prepared_by: report.prepared_by.trim(), report_date: report.report_date,
       approved_by: report.approved_by.trim(), received_date: report.received_date,
       pat_plan_id: report.pat_plan_id,
-      actions: report.actions.map(({ key, ...action }) => action),
+      reporting_mode: report.actions.some((action) => !action.legacy) ? 'monthly' : previousData.reporting_mode,
+      actions: report.actions.map(({ key, legacy, ...action }) => action),
     },
   };
 }
@@ -131,22 +133,37 @@ const codeOf = (references, framework, id) => (
   id == null || id === '' ? '' : (references.find((r) => r.framework === framework && String(r.id) === String(id))?.code ?? ''));
 
 /**
- * Acciones del PAT que debían trabajarse en el trimestre: activas, con algún mes programado dentro
- * del trimestre. El PAT guarda una meta anual y los meses, no una meta por
- * trimestre; por eso el Programado (P) del trimestre lo captura la persona. Entran con en_PAT = SÍ.
+ * Una actividad por mes programado del trimestre, más las actividades de meses
+ * anteriores que se enviaron como incumplidas y aún no se recuperan.
  */
-export function actionsFromPat(plan, quarter, references = []) {
+export function actionsFromPat(plan, quarter, references = [], priorDeliveries = []) {
   const q = Number(quarter);
-  return (plan.actions || [])
-    .filter((a) => a.is_active !== false && inQuarter({ months: a.months || [] }, q))
+  const actions = (plan.actions || []).filter((a) => a.is_active !== false);
+  const pending = new Set();
+  for (const delivery of [...priorDeliveries].filter((item) => item.kind === 'report' && item.submitted_at
+    && Number(item.year) === Number(plan.year) && Number(item.quarter) < q && String(item.plan) === String(plan.id))
+    .sort((a, b) => a.quarter - b.quarter)) {
+    for (const entry of delivery.entries || []) {
+      const action = actions.find((a) => String(a.id) === String(entry.action));
+      if (!action) continue;
+      const months = entry.scheduled_month ? [Number(entry.scheduled_month)]
+        : Number(entry.realized) === 0 ? (action.months || []).filter((m) => Math.ceil(m / 3) === Number(delivery.quarter)) : [];
+      for (const month of months) {
+        const key = `${action.id}:${month}`;
+        if (Number(entry.realized) > 0) pending.delete(key); else pending.add(key);
+      }
+    }
+  }
+  return actions
     .sort((a, b) => Number(a.number || 0) - Number(b.number || 0))
-    .map((a) => ({
+    .flatMap((a) => (a.months || []).filter((month) => Math.ceil(month / 3) === q || pending.has(`${a.id}:${month}`))
+      .sort((x, y) => x - y).map((month) => ({
       ...newAction(),
       in_pat: 'si', pat_action_id: text(a.id), number: text(a.number), pat_action: text(a.description),
-      unit: text(a.unit), pat_annual: text(a.planned_quantity),
+      unit: text(a.unit), pat_annual: text(a.planned_quantity), scheduled_month: text(month), planned: '1',
       pide: text(a.pide), cacei: text(a.cacei), seaes: text(a.seaes),
       pide_code: codeOf(references, 'PIDE', a.pide), cacei_code: codeOf(references, 'CACEI', a.cacei), seaes_code: codeOf(references, 'SEAES', a.seaes),
-    }));
+    })));
 }
 
 /** ¿La persona ya capturó algo en esta acción del PAT? */
@@ -157,9 +174,9 @@ export const hasData = (action) => USER_FIELDS.some((field) => text(action[field
  * Con `carry` (mismo trimestre) se conserva lo capturado en las acciones que siguen vigentes.
  */
 export function mergeActions(current, fresh, { carry = false } = {}) {
-  const previous = new Map(current.filter(isPatAction).map((a) => [a.pat_action_id, a]));
+  const previous = new Map(current.filter(isPatAction).map((a) => [`${a.pat_action_id}:${a.scheduled_month}`, a]));
   const fromPat = fresh.map((action) => {
-    const old = carry ? previous.get(action.pat_action_id) : null;
+    const old = carry ? previous.get(`${action.pat_action_id}:${action.scheduled_month}`) : null;
     return old ? { ...action, key: old.key, entry_id: old.entry_id,
       ...Object.fromEntries(USER_FIELDS.map((field) => [field, old[field]])) } : action;
   });
@@ -179,6 +196,22 @@ export function pendingIssues(report) {
   if (!report.actions.length) issues.push('No hay acciones que reportar.');
   report.actions.forEach((a, i) => {
     const name = `Acción ${a.number || i + 1}`;
+    if (!a.legacy) {
+      if (!['si', 'no'].includes(a.completion)) issues.push(`${name}: indica si se cumplió o incumplió.`);
+      if (a.completion === 'si' && !a.done_date) issues.push(`${name}: indica la fecha de realización.`);
+      if (a.completion === 'no' && !a.shortfall_reason.trim()) issues.push(`${name}: justifica el incumplimiento.`);
+      if (a.completion === 'si' && !a.description.trim()) issues.push(`${name}: describe las actividades desarrolladas.`);
+      if (a.done_date && (a.done_date < min || a.done_date > max)) issues.push(`${name}: la fecha debe corresponder al trimestre del informe.`);
+      if (a.evidence_url.trim()) {
+        try {
+          const url = new URL(a.evidence_url);
+          if (url.protocol !== 'https:' || !['drive.google.com', 'docs.google.com'].includes(url.hostname)) issues.push(`${name}: la evidencia debe ser un enlace HTTPS de Google Drive.`);
+        } catch { issues.push(`${name}: la evidencia debe ser un enlace HTTPS de Google Drive.`); }
+      }
+      if (!isPatAction(a) && !a.pat_action.trim()) issues.push(`${name}: describe la acción que no estaba en el PAT.`);
+      if (!a.unit.trim()) issues.push(`${name}: indica la unidad de medida.`);
+      return;
+    }
     if (isPatAction(a)) {
       if (a.planned === '' || !Number.isFinite(Number(a.planned)) || Number(a.planned) < 0) issues.push(`${name}: captura el Programado (P) del trimestre, igual o mayor a 0.`);
     } else if (!a.pat_action.trim()) {

@@ -41,7 +41,7 @@ export function fromServer(plan) {
 
 /**
  * Lista blanca: la cantidad programada se deriva de los meses en Django.
- * Los meses realizados viajan exclusivamente en el guardado de evaluación.
+ * Los meses realizados se calculan en el servidor desde informes aceptados.
  */
 export function toPayload(plan) {
   return {
@@ -56,7 +56,7 @@ export function toPayload(plan) {
 
 export function monthProgress(action) {
   const planned = action.months?.length || 0;
-  const realized = action.realized_months?.length || 0;
+  const realized = Number(action.realized_count ?? action.realized_months?.length ?? 0);
   return { planned, realized, percentage: planned ? Math.round((100 / planned) * realized * 100) / 100 : null };
 }
 
