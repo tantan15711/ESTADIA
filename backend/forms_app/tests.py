@@ -334,6 +334,29 @@ class DraftTests(TestCase):
         self.assertEqual(self.record.title, 'First update')
         self.assertEqual(self.record.events.count(), 1)
 
+    def test_saved_report_draft_can_be_reedited_with_overdue_work_but_not_in_review(self):
+        now = timezone.now()
+        overdue_window = ReportingWindow.objects.create(kind='report', year=2026, quarter=2,
+            opens_at=now-timedelta(days=3), closes_at=now-timedelta(days=1))
+        Obligation.objects.create(window=overdue_window, owner=self.owner,
+            department=self.department, supervisor=self.director)
+        first = self.client.patch(self.url, {'version': 1,
+            'data': {'observaciones': 'Primera corrección'}}, format='json')
+        self.assertEqual(first.status_code, 200, first.data)
+        delivery_window = ReportingWindow.objects.create(kind='report', year=2026, quarter=1,
+            opens_at=now-timedelta(days=3), closes_at=now-timedelta(days=1))
+        delivery = Obligation.objects.create(window=delivery_window, owner=self.owner,
+            department=self.department, supervisor=self.director, source_record=self.record)
+        second = self.client.patch(self.url, {'version': first.data['version'],
+            'data': {'observaciones': 'Segunda corrección'}}, format='json')
+        self.assertEqual(second.status_code, 200, second.data)
+        self.assertEqual(second.data['data']['observaciones'], 'Segunda corrección')
+        delivery.state = 'boss'
+        delivery.save(update_fields=['state'])
+        self.assertFalse(self.client.get(self.url).data['can_edit'])
+        self.assertEqual(self.client.patch(self.url, {'version': second.data['version'],
+            'data': {'observaciones': 'No permitido'}}, format='json').status_code, 403)
+
     def test_patch_requires_version(self):
         self.assertEqual(self.client.patch(self.url, {'title': 'No versión'}, format='json').status_code, 400)
 

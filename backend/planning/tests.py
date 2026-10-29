@@ -57,6 +57,27 @@ class PatTests(TestCase):
     def update(self, plan, **extra):
         return self.client.patch(f'/api/v1/annual-plans/{plan["id"]}/', {'version': plan['version'], **extra}, format='json')
 
+    def test_saved_pat_draft_can_be_reedited_after_deadline_but_not_in_review(self):
+        plan = self.create()
+        now = timezone.now()
+        window = ReportingWindow.objects.create(kind='pat', year=plan['year'], quarter=0,
+            opens_at=now-timedelta(days=3), closes_at=now-timedelta(days=1))
+        delivery = Obligation.objects.create(window=window, owner=self.owner,
+            department=self.department, supervisor=self.director,
+            plan_id=plan['id'])
+        self.assertTrue(self.client.get(f'/api/v1/annual-plans/{plan["id"]}/').data['can_edit'])
+        first = self.update(plan, actions=[{'id': plan['actions'][0]['id'],
+            'description': 'Primera corrección', 'months': [1, 3, 4]}])
+        self.assertEqual(first.status_code, 200, first.data)
+        second = self.update(first.data, actions=[{'id': plan['actions'][0]['id'],
+            'description': 'Segunda corrección', 'months': [1, 3, 4]}])
+        self.assertEqual(second.status_code, 200, second.data)
+        self.assertEqual(second.data['actions'][0]['description'], 'Segunda corrección')
+        delivery.state = 'boss'
+        delivery.save(update_fields=['state'])
+        self.assertFalse(self.client.get(f'/api/v1/annual-plans/{plan["id"]}/').data['can_edit'])
+        self.assertEqual(self.update(second.data, affiliation='No permitido').status_code, 403)
+
     def test_delete_own_unsent_pat_and_keep_assigned_delivery(self):
         plan = self.create()
         saved = AnnualPlan.objects.get(pk=plan['id'])

@@ -78,15 +78,9 @@ def guard_new_work(user):
 
 
 def guard_plan_edit(plan, user):
-    """Llamar con el PAT bloqueado; evita cambiar lo que esta en revision/aceptado."""
-    linked = plan.obligations.filter(window__kind='pat').select_related('window').first()
-    if linked and linked.state not in EDITABLE:
+    """Un borrador o una corrección siguen editables aunque venza el plazo de envío."""
+    if plan.obligations.filter(window__kind='pat').exclude(state__in=EDITABLE).exists():
         raise PermissionDenied('El PAT está en revisión o aceptado. Debe devolverse para corregirlo.')
-    if linked and linked.state == 'correction':
-        return
-    guard_new_work(user)
-    if linked:
-        guard_window(linked)
 
 
 def guard_window(item):

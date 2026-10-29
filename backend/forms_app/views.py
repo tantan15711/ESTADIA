@@ -118,10 +118,7 @@ class RecordViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cre
         El fallo revierte la transaccion; no crea auditoria ni mezcla contenido.
         La instancia se recarga para serializar la version realmente guardada.
         """
-        from oversight.services import guard_new_work
         record = serializer.instance
-        if not assigned_report_can_continue(self.request.user, record.form_id, record.year, record.period):
-            guard_new_work(self.request.user)
         attrs = dict(serializer.validated_data)
         expected = attrs.pop('version')
         # El WHERE incluye la version: dos solicitudes no pueden sobrescribirla en silencio.
