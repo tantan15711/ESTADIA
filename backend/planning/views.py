@@ -177,7 +177,8 @@ class AnnualPlanViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
             plan = get_object_or_404(self.get_queryset(), pk=plan_id)
             owner, department = plan.owner, plan.department
         plans = self.get_queryset().filter(owner=owner, department=department, year=year - 1).exclude(
-            obligations__window__kind='pat', obligations__state='exempt')
+            obligations__window__kind='pat', obligations__window__deleted_at__isnull=True,
+            obligations__state='exempt')
         source = [{
             'id': p.id, 'year': p.year, 'responsible_name': p.responsible_name,
             'actions': [a for a in p.actions.all() if a.is_active],

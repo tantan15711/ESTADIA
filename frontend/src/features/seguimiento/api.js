@@ -4,6 +4,7 @@ const post = (path, body) => request(`/control/${path}/`, { method: 'POST', body
 export const controlApi = {
   load: () => request('/control/'),
   window: (data) => post('windows', data),
+  deleteWindow: (id, data) => post(`windows/${id}/delete`, data),
   assign: (data) => post('assign', data),
   assignBulk: (data) => post('assign-bulk', data),
   supervisorGroup: (data) => post('supervisor-group', data),

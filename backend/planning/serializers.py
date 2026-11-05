@@ -97,7 +97,10 @@ class AnnualPlanSerializer(StrictInputMixin, serializers.ModelSerializer):
         return 'DP-RG.01'
 
     def get_can_edit(self, obj) -> bool:
-        return can_edit(obj, self.context['request'].user) and not obj.obligations.filter(window__kind='pat').exclude(state__in=['draft', 'correction']).exists()
+        from oversight.models import Obligation
+        return (can_edit(obj, self.context['request'].user)
+                and not Obligation.all_objects.filter(plan=obj, window__kind='pat', window__deleted_at__isnull=False).exists()
+                and not obj.obligations.filter(window__kind='pat').exclude(state__in=['draft', 'correction']).exists())
 
     def get_can_delete(self, obj) -> bool:
         from forms_app.deletion import deletion_block_reason

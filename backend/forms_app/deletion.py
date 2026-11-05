@@ -13,12 +13,17 @@ from .models import AuditEvent, Record
 def deletion_block_reason(document, user):
     """Devuelve el motivo de bloqueo, compartido por API y botones de listado."""
     from oversight.models import ActionAssessment
+    from oversight.models import Obligation
     from planning.models import AnnualPlan
 
     if document.owner_id != user.pk:
         return 'Solo puedes eliminar los borradores que creaste.'
     if document.status != 'draft':
         return 'Solo se pueden eliminar borradores.'
+    if (Obligation.all_objects.filter(plan=document, window__deleted_at__isnull=False).exists()
+            if isinstance(document, AnnualPlan) else
+            Obligation.all_objects.filter(source_record=document, window__deleted_at__isnull=False).exists()):
+        return 'El documento pertenece a un periodo anulado y debe conservarse como historial.'
     if isinstance(document, Record):
         if document.form_id != 'informe-trimestral':
             return 'Solo se pueden eliminar borradores del Informe Trimestral.'

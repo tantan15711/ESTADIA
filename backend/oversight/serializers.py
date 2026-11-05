@@ -12,9 +12,10 @@ class WindowInput(StrictInputMixin, serializers.ModelSerializer):
         model = ReportingWindow
         fields = ['id', 'version', 'kind', 'year', 'quarter', 'opens_at', 'closes_at', 'evaluation_date', 'enabled', 'evaluation_open']
         validators = []
-        extra_kwargs = {key: {'required': True} for key in ['kind', 'year', 'quarter', 'opens_at', 'closes_at', 'enabled']}
+        extra_kwargs = {key: {'required': True} for key in ['kind', 'year', 'quarter', 'opens_at', 'closes_at']}
 
     def validate(self, data):
+        data['enabled'] = True
         if not 2026 <= data['year'] <= 2100:
             raise serializers.ValidationError('El ejercicio debe estar entre 2026 y 2100.')
         if (data['kind'] in {'pat', 'evaluation'} and data['quarter'] != 0) or (data['kind'] == 'report' and not 1 <= data['quarter'] <= 4):
@@ -26,6 +27,11 @@ class WindowInput(StrictInputMixin, serializers.ModelSerializer):
         if data.get('evaluation_open') and data['kind'] != 'pat':
             raise serializers.ValidationError('La evaluación anual solo se habilita en un periodo PAT.')
         return data
+
+
+class WindowDeleteInput(StrictInputMixin, serializers.Serializer):
+    version = serializers.IntegerField(min_value=1)
+    confirm_assigned = serializers.BooleanField(default=False)
 
 
 class AssignmentInput(StrictInputMixin, serializers.Serializer):

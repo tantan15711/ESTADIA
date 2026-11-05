@@ -8,6 +8,16 @@ from django.conf import settings
 from django.db import models
 
 
+class ActiveWindowManager(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().filter(deleted_at__isnull=True)
+
+
+class ActiveWindowRelationManager(models.Manager):
+    def get_queryset(self):
+        return super().get_queryset().filter(window__deleted_at__isnull=True)
+
+
 class ReportingWindow(models.Model):
     class Kind(models.TextChoices):
         PAT = 'pat', 'PAT'
@@ -23,13 +33,17 @@ class ReportingWindow(models.Model):
     enabled = models.BooleanField('Habilitado', default=True)
     evaluation_open = models.BooleanField('Evaluación anual habilitada', default=False)
     version = models.PositiveIntegerField('Versión', default=1)
+    deleted_at = models.DateTimeField('Fecha de anulación', null=True, blank=True, db_index=True)
+
+    objects = ActiveWindowManager()
+    all_objects = models.Manager()
 
     class Meta:
         verbose_name = 'periodo de entrega'
         verbose_name_plural = 'periodos de entrega'
         ordering = ['-year', 'quarter', 'kind']
         constraints = [
-            models.UniqueConstraint(fields=['kind', 'year', 'quarter'], name='oversight_window_unique'),
+            models.UniqueConstraint(fields=['kind', 'year', 'quarter'], condition=models.Q(deleted_at__isnull=True), name='oversight_window_unique'),
             models.CheckConstraint(condition=models.Q(closes_at__gt=models.F('opens_at')), name='oversight_window_order'),
             models.CheckConstraint(condition=models.Q(year__gte=2000, year__lte=2100), name='oversight_window_year'),
             models.CheckConstraint(condition=models.Q(kind__in=['pat', 'evaluation'], quarter=0) | models.Q(kind='report', quarter__gte=1, quarter__lte=4), name='oversight_window_quarter'),
@@ -46,6 +60,9 @@ class EvaluationAssignment(models.Model):
     owner = models.ForeignKey(settings.AUTH_USER_MODEL, verbose_name='Responsable', on_delete=models.PROTECT, related_name='pat_evaluation_assignments')
     assigned_by = models.ForeignKey(settings.AUTH_USER_MODEL, verbose_name='Habilitado por', on_delete=models.PROTECT, related_name='granted_pat_evaluations')
     assigned_at = models.DateTimeField('Fecha de habilitación', auto_now_add=True)
+
+    objects = ActiveWindowRelationManager()
+    all_objects = models.Manager()
 
     class Meta:
         verbose_name = 'evaluación del PAT habilitada'
@@ -88,6 +105,9 @@ class Obligation(models.Model):
     historical_access_reason = models.TextField('Motivo de acceso histórico', max_length=3000, blank=True)
     historical_access_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, verbose_name='Acceso histórico autorizado por', on_delete=models.PROTECT, related_name='historical_access_grants')
     updated_at = models.DateTimeField('Última actualización', auto_now=True)
+
+    objects = ActiveWindowRelationManager()
+    all_objects = models.Manager()
 
     class Meta:
         verbose_name = 'entrega asignada'
@@ -208,6 +228,7 @@ class WorkflowEvent(models.Model):
         ('submit', 'Envío'), ('approve', 'Aprobación'),
         ('return', 'Devolución'), ('reopen', 'Reapertura'),
         ('window_saved', 'Configuración del periodo'),
+        ('window_deleted', 'Anulación del periodo'),
         ('report_access_changed', 'Cambio del permiso de envío'),
         ('extension_requested', 'Solicitud de prórroga'),
         ('extension_decided', 'Resolución de prórroga'),

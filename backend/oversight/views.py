@@ -23,7 +23,7 @@ from forms_app.models import Record
 from forms_app.views import Conflict
 from planning.models import AnnualPlan, PlannedAction
 from .models import ReportingWindow, EvaluationAssignment, Obligation, Extension, ExemptionRequest, GovernmentDecision, ActionAssessment
-from .serializers import (WindowInput, AssignmentInput, BulkAssignmentInput, SupervisorGroupInput, DeliveryInput, EntryInput,
+from .serializers import (WindowInput, WindowDeleteInput, AssignmentInput, BulkAssignmentInput, SupervisorGroupInput, DeliveryInput, EntryInput,
                           PrepareRecordInput, TransitionInput,
                           ExtensionInput, ExtensionDecisionInput, GovernmentInput, ActionAssessmentInput, ReportAccessInput,
                           ExemptionInput, ExemptionRequestInput, ExemptionDecisionInput, HistoricalAccessInput)
@@ -175,7 +175,8 @@ class ControlViewSet(viewsets.ViewSet):
                         can_assign = False
                 person_data['can_assign'] = can_assign
         plans = AnnualPlan.objects.filter(owner=user).exclude(
-            obligations__window__kind='pat', obligations__state='exempt').prefetch_related('actions__schedule')
+            obligations__window__kind='pat', obligations__window__deleted_at__isnull=True,
+            obligations__state='exempt').prefetch_related('actions__schedule')
         accepted_plan_ids = set(Obligation.objects.filter(owner=user, window__kind='pat', state='accepted').values_list('plan_id', flat=True))
         plan_choices = [{'id': p.id, 'year': p.year, 'version': p.version, 'name': p.responsible_name,
                          'accepted': p.id in accepted_plan_ids,
@@ -308,10 +309,33 @@ class ControlViewSet(viewsets.ViewSet):
             window.save()
         else:
             if ReportingWindow.objects.filter(kind=values['kind'], year=values['year'], quarter=values['quarter']).exists():
-                raise ValidationError('Ya existe ese periodo. Edítalo en el listado.')
+                raise ValidationError('Ya existe ese periodo.')
             window = ReportingWindow.objects.create(**values)
         log_event(request.user, 'window_saved', extra=window_data(window))
         return Response(window_data(window))
+
+    @extend_schema(request=WindowDeleteInput, responses=OpenApiTypes.OBJECT)
+    @action(detail=False, methods=['post'], url_path=r'windows/(?P<window_id>\d+)/delete')
+    @transaction.atomic
+    def delete_window(self, request, window_id=None):
+        """Anula el calendario y sus pendientes sin perder expedientes ni auditoría."""
+        require_admin(request.user)
+        values = parsed(WindowDeleteInput, request.data)
+        window = get_object_or_404(ReportingWindow.objects.select_for_update(), pk=window_id)
+        guard_version(window, values['version'])
+        obligations = Obligation.objects.filter(window=window).count()
+        evaluations = EvaluationAssignment.objects.filter(window=window).count()
+        if obligations + evaluations and not values['confirm_assigned']:
+            raise ValidationError('Este periodo tiene entregas asignadas. Confirma que deseas anularlas antes de eliminarlo.')
+        snapshot = window_data(window)
+        window.deleted_at = timezone.now()
+        window.version += 1
+        window.save(update_fields=['deleted_at', 'version'])
+        log_event(request.user, 'window_deleted', extra={**snapshot,
+            'deleted_at': window.deleted_at, 'annulled_obligations': obligations,
+            'annulled_evaluations': evaluations})
+        return Response({'deleted': True, 'annulled_obligations': obligations,
+                         'annulled_evaluations': evaluations})
 
     @extend_schema(request=BulkAssignmentInput, responses=OpenApiTypes.OBJECT)
     @action(detail=False, methods=['post'], url_path='assign-bulk')

@@ -14,7 +14,7 @@ from django.db.models import Q, Max
 from django.utils import timezone
 from rest_framework.exceptions import PermissionDenied, ValidationError
 from forms_app.views import Conflict
-from .models import Obligation, WorkflowEvent
+from .models import Obligation, ReportingWindow, WorkflowEvent
 
 
 EDITABLE = {'draft', 'correction'}
@@ -79,6 +79,8 @@ def guard_new_work(user):
 
 def guard_plan_edit(plan, user):
     """Un borrador o una corrección siguen editables aunque venza el plazo de envío."""
+    if Obligation.all_objects.filter(plan=plan, window__kind='pat', window__deleted_at__isnull=False).exists():
+        raise PermissionDenied('Este PAT pertenecía a un periodo anulado y ya no puede modificarse.')
     if plan.obligations.filter(window__kind='pat').exclude(state__in=EDITABLE).exists():
         raise PermissionDenied('El PAT está en revisión o aceptado. Debe devolverse para corregirlo.')
 
@@ -108,6 +110,10 @@ def prior_report_block_reason(owner, year, quarter):
     for number in range(1, quarter):
         row = previous.get(number)
         if not row and year == 2026:
+            continue
+        if not row and ReportingWindow.all_objects.filter(
+            kind='report', year=year, quarter=number, deleted_at__isnull=False,
+        ).exists() and not ReportingWindow.objects.filter(kind='report', year=year, quarter=number).exists():
             continue
         if not row:
             return (f'Planeación debe asignarte el informe T{number} de {year} antes de que puedas '

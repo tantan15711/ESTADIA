@@ -50,6 +50,68 @@ class ControlTests(TestCase):
             opens_at=self.now-timedelta(days=2), closes_at=self.now+timedelta(days=-1 if closed else 2), evaluation_date=timezone.localdate())
         return Obligation.objects.create(window=window, owner=self.worker, department=self.area, supervisor=self.boss, plan=self.plan)
 
+    def test_delete_assigned_period_annuls_pending_and_allows_recreation(self):
+        payload = {'version': self.window.version}
+        denied = self.post(f'windows/{self.window.pk}/delete', payload, self.admin)
+        self.assertEqual(denied.status_code, 400)
+        self.assertEqual(self.post(f'windows/{self.window.pk}/delete',
+                                   {**payload, 'confirm_assigned': True}, self.worker).status_code, 403)
+        removed = self.post(f'windows/{self.window.pk}/delete',
+                            {**payload, 'confirm_assigned': True}, self.admin)
+        self.assertEqual(removed.status_code, 200, removed.data)
+        self.assertEqual(removed.data['annulled_obligations'], 1)
+        self.assertFalse(ReportingWindow.objects.filter(pk=self.window.pk).exists())
+        self.assertFalse(Obligation.objects.filter(pk=self.item.pk).exists())
+        self.assertTrue(Obligation.all_objects.filter(pk=self.item.pk).exists())
+        self.assertEqual(self.post(f'transitions/{self.item.pk}',
+            {'version': self.item.version, 'action': 'submit', 'note': ''}).status_code, 404)
+        self.client.force_authenticate(self.admin)
+        control = self.client.get('/api/v1/control/')
+        self.assertEqual(control.status_code, 200)
+        self.assertEqual(control.data['obligations'], [])
+        self.assertEqual(control.data['windows'], [])
+        self.assertTrue(WorkflowEvent.objects.filter(action='window_deleted').exists())
+        replacement = self.post('windows', {'kind': 'pat', 'year': self.year, 'quarter': 0,
+            'opens_at': (self.now-timedelta(days=2)).isoformat(),
+            'closes_at': (self.now+timedelta(days=2)).isoformat(), 'enabled': False}, self.admin)
+        self.assertEqual(replacement.status_code, 200, replacement.data)
+        self.assertTrue(replacement.data['enabled'])
+        self.assertNotEqual(replacement.data['id'], self.window.pk)
+
+    def test_deleted_prior_quarter_does_not_block_next_quarter(self):
+        from .services import prior_report_block_reason
+        window = ReportingWindow.objects.create(kind='report', year=2027, quarter=1,
+            opens_at=self.now-timedelta(days=2), closes_at=self.now+timedelta(days=2))
+        Obligation.objects.create(window=window, owner=self.worker,
+            department=self.area, supervisor=self.boss)
+        self.assertTrue(prior_report_block_reason(self.worker, 2027, 2))
+        removed = self.post(f'windows/{window.pk}/delete',
+            {'version': window.version, 'confirm_assigned': True}, self.admin)
+        self.assertEqual(removed.status_code, 200, removed.data)
+        self.assertFalse(prior_report_block_reason(self.worker, 2027, 2))
+        ReportingWindow.objects.create(kind='report', year=2027, quarter=1,
+            opens_at=self.now-timedelta(days=2), closes_at=self.now+timedelta(days=2))
+        self.assertTrue(prior_report_block_reason(self.worker, 2027, 2))
+
+    def test_delete_evaluation_period_hides_assignments(self):
+        window = ReportingWindow.objects.create(kind='evaluation', year=2027, quarter=0,
+            opens_at=self.now-timedelta(days=2), closes_at=self.now+timedelta(days=2))
+        EvaluationAssignment.objects.create(window=window, owner=self.worker, assigned_by=self.admin)
+        removed = self.post(f'windows/{window.pk}/delete',
+            {'version': window.version, 'confirm_assigned': True}, self.admin)
+        self.assertEqual(removed.status_code, 200, removed.data)
+        self.assertEqual(removed.data['annulled_evaluations'], 1)
+        self.assertFalse(EvaluationAssignment.objects.filter(window_id=window.pk).exists())
+        self.assertTrue(EvaluationAssignment.all_objects.filter(window_id=window.pk).exists())
+
+    def test_delete_unassigned_period_needs_no_assignment_confirmation(self):
+        window = ReportingWindow.objects.create(kind='evaluation', year=2028, quarter=0,
+            opens_at=self.now-timedelta(days=2), closes_at=self.now+timedelta(days=2))
+        removed = self.post(f'windows/{window.pk}/delete', {'version': window.version}, self.admin)
+        self.assertEqual(removed.status_code, 200, removed.data)
+        self.assertEqual(removed.data['annulled_obligations'], 0)
+        self.assertFalse(ReportingWindow.objects.filter(pk=window.pk).exists())
+
     def test_exemption_request_needs_titular_and_keeps_blank_record(self):
         application = self.post('exemption-requests', {'obligation': self.item.pk, 'reason': 'Relevo de personal'})
         self.assertEqual(application.status_code, 201, application.data)
