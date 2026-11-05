@@ -55,7 +55,7 @@ export function toPayload(plan) {
 }
 
 export function monthProgress(action) {
-  const planned = action.months?.length || 0;
+  const planned = (action.months || []).filter((month) => !action.exempt_months?.includes(month)).length;
   const realized = Number(action.realized_count ?? action.realized_months?.length ?? 0);
   return { planned, realized, percentage: planned ? Math.round((100 / planned) * realized * 100) / 100 : null };
 }

@@ -119,6 +119,9 @@ class RecordViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cre
         La instancia se recarga para serializar la version realmente guardada.
         """
         record = serializer.instance
+        from oversight.models import Obligation
+        if Obligation.objects.filter(source_record=record, state='exempt').exists():
+            raise PermissionDenied('El informe exento es de solo lectura.')
         attrs = dict(serializer.validated_data)
         expected = attrs.pop('version')
         # El WHERE incluye la version: dos solicitudes no pueden sobrescribirla en silencio.
@@ -138,6 +141,9 @@ class RecordViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins.Cre
     def destroy(self, request, *args, **kwargs):
         """Borra un informe propio aún no enviado sin eliminar su entrega esperada."""
         record = self.get_object()
+        from oversight.models import Obligation
+        if Obligation.objects.filter(source_record=record, state='exempt').exists():
+            raise PermissionDenied('El informe exento no puede eliminarse.')
         try:
             version = int(request.data.get('version'))
         except (ValueError, TypeError):

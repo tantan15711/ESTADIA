@@ -64,6 +64,8 @@ test('PAT month percentage follows programmed and manually realized months', () 
   assert.deepEqual(monthProgress({ months: [1, 2, 5, 7], realized_months: [2, 5, 7] }),
     { planned: 4, realized: 3, percentage: 75 });
   assert.equal(monthProgress({ months: [], realized_months: [] }).percentage, null);
+  assert.deepEqual(monthProgress({ months: [1, 2, 3], exempt_months: [2], realized_count: 1 }),
+    { planned: 2, realized: 1, percentage: 50 });
 });
 test('quarter membership does not multiply activities or split targets', () => {
   const action = { months: [1, 2, 3, 4, 12] };

@@ -68,6 +68,15 @@ test('antes de preparar exige estado, fecha si cumplió y justificación si incu
   assert.deepEqual(pendingIssues(report), []);
 });
 
+test('un PAT exento permite informar actividades nuevas sin elegir un PAT aceptado', () => {
+  const report = { year: '2026', quarter: '1', pat_plan_id: '', work_area: 'Área',
+    prepared_by: 'Ana', report_date: '2026-01-10', approved_by: 'Luis',
+    actions: [{ ...newAction(), in_pat: 'no', pat_action: 'Actividad nueva', unit: 'Eventos',
+      description: 'Se realizó la actividad', completion: 'si', done_date: '2026-01-10' }] };
+  assert.match(pendingIssues(report).join(' '), /PAT de origen/);
+  assert.deepEqual(pendingIssues(report, true), []);
+});
+
 test('evidencia solo por Drive y fecha dentro del trimestre', () => {
   const report = { year: '2026', quarter: '1', pat_plan_id: 'pat', work_area: 'Área', prepared_by: 'Ana', report_date: '2026-04-01', approved_by: 'Luis', actions: [{ ...newAction(), in_pat: 'no',
     pat_action: 'Extra', unit: 'Eventos', description: 'Resultado', completion: 'si', done_date: '2026-04-01',

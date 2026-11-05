@@ -81,6 +81,7 @@ class Obligation(models.Model):
     submitted_at = models.DateTimeField('Último envío', null=True, blank=True)
     late = models.BooleanField('Con retraso', default=False)
     exemption_reason = models.TextField('Motivo de exención', max_length=3000, blank=True)
+    exemption_snapshot = models.JSONField('Datos fijos de la entrega exenta', default=dict, blank=True)
     exempted_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, verbose_name='Exentado por', on_delete=models.PROTECT, related_name='exempted_obligations')
     exempted_at = models.DateTimeField('Fecha de exención', null=True, blank=True)
     historical_access_until = models.DateTimeField('Acceso histórico hasta', null=True, blank=True)
@@ -143,6 +144,21 @@ class Extension(models.Model):
         return f'Prórroga {self.pk} · {self.get_status_display()}'
 
 
+class ExemptionRequest(models.Model):
+    """Solicitud individual; solo la decisión del titular exime la entrega."""
+    obligation = models.ForeignKey(Obligation, verbose_name='Entrega asignada', on_delete=models.PROTECT, related_name='exemption_requests')
+    reason = models.TextField('Motivo', max_length=3000)
+    status = models.CharField('Estado', max_length=10, choices=[('pending', 'Pendiente'), ('granted', 'Concedida'), ('denied', 'Denegada')], default='pending')
+    decision_note = models.TextField('Motivo de la decisión', blank=True, max_length=3000)
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, verbose_name='Resuelta por', on_delete=models.PROTECT)
+    created_at = models.DateTimeField('Fecha de solicitud', auto_now_add=True)
+    decided_at = models.DateTimeField('Fecha de resolución', null=True, blank=True)
+
+    class Meta:
+        verbose_name = 'solicitud de exención'
+        verbose_name_plural = 'solicitudes de exención'
+
+
 class GovernmentDecision(models.Model):
     """Dictamen del titular sobre una propuesta, ligado a la version revisada."""
     obligation = models.ForeignKey(Obligation, verbose_name='Entrega asignada', on_delete=models.PROTECT, related_name='government_decisions')
@@ -199,6 +215,7 @@ class WorkflowEvent(models.Model):
         ('action_assessed', 'Dictamen de cumplimiento anual'),
         ('supervisor_group_changed', 'Cambio de grupo de jefatura'),
         ('exempted', 'Exención'), ('exemption_revoked', 'Revocación de exención'),
+        ('exemption_requested', 'Solicitud de exención'), ('exemption_decided', 'Resolución de exención'),
         ('historical_access_changed', 'Cambio de acceso histórico'),
     ])
     note = models.TextField('Observación', blank=True)

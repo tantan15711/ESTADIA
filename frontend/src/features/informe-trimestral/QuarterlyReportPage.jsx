@@ -36,6 +36,7 @@ export default function QuarterlyReportPage() {
   const [record, setRecord] = useState(null);
   const [references, setReferences] = useState([]);
   const [priorDeliveries, setPriorDeliveries] = useState([]);
+  const [hasExemptPat, setHasExemptPat] = useState(false);
   const [patState, setPatState] = useState(IDLE);
   const [formDefinition, setFormDefinition] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -78,12 +79,15 @@ export default function QuarterlyReportPage() {
       if (saved && saved.form !== 'informe-trimestral') throw new Error('El registro no es un Informe Trimestral.');
       const assigned = control ? nextAssignedPeriod(control.obligations, user.id, 'report') : null;
       const loaded = saved ? fromServer(saved) : newReport(user, assigned);
-      const plans = loaded.quarter && (!saved || saved.can_edit) ? await ownPlans(loaded.year, user.id) : [];
+      const exemptPat = Boolean(control?.obligations?.some((item) => item.kind === 'pat'
+        && item.state === 'exempt' && String(item.owner) === String(user.id)
+        && Number(item.year) === Number(loaded.year)));
+      const plans = loaded.quarter && (!saved || saved.can_edit) && !exemptPat ? await ownPlans(loaded.year, user.id) : [];
       if (!active) return;
       const stalePlan = Boolean(saved?.can_edit && loaded.pat_plan_id
         && !plans.some((plan) => String(plan.id) === loaded.pat_plan_id));
-      setReferences(catalog); setPriorDeliveries(control?.obligations || []); setRecord(saved); setReport(loaded); setDirty(false);
-      setPatState({ status: stalePlan ? 'error' : saved && !saved.can_edit ? 'saved' : plans.length ? loaded.pat_plan_id ? 'saved' : 'choose' : loaded.quarter ? 'none' : 'idle',
+      setReferences(catalog); setPriorDeliveries(control?.obligations || []); setHasExemptPat(exemptPat); setRecord(saved); setReport(loaded); setDirty(false);
+      setPatState({ status: stalePlan ? 'error' : saved && !saved.can_edit ? 'saved' : exemptPat ? 'exempt' : plans.length ? loaded.pat_plan_id ? 'saved' : 'choose' : loaded.quarter ? 'none' : 'idle',
         plans, planId: stalePlan ? '' : loaded.pat_plan_id, count: loaded.actions.filter(isPatAction).length,
         message: stalePlan ? 'El PAT guardado no pertenece a este responsable y ejercicio. Selecciona el PAT correcto y actualiza las acciones.' : '' });
     }).catch((e) => { if (active) setLoadError(e.message); }).finally(() => { if (active) setLoading(false); });
@@ -104,7 +108,7 @@ export default function QuarterlyReportPage() {
       if (token !== syncToken.current) return;
       if (!mine.length) {
         setReport((current) => ({ ...current, pat_plan_id: '', actions: mergeActions(current.actions, [], { carry }) }));
-        setPatState({ ...IDLE, status: 'none' }); setDirty(true); setSaved(false);
+        setPatState({ ...IDLE, status: hasExemptPat ? 'exempt' : 'none' }); setDirty(true); setSaved(false);
         return;
       }
       const chosen = mine.find((plan) => String(plan.id) === String(planId));
@@ -184,7 +188,7 @@ export default function QuarterlyReportPage() {
 
   async function send() {
     if (saveLock.current || !record || dirty || readonly || busy || exporting || conflict || record.owner !== user.id) return;
-    const pending = pendingIssues(report);
+    const pending = pendingIssues(report, hasExemptPat);
     if (pending.length) { setError(pending[0]); return; }
     if (!window.confirm('¿Enviar el informe guardado al jefe inmediato asignado? No podrás editarlo mientras esté en revisión.')) return;
     saveLock.current = true; setBusy(true); setSending(true); setError(''); setSaved(false);
@@ -216,7 +220,7 @@ export default function QuarterlyReportPage() {
   const disabled = readonly || busy;
   return <>
     <Link className="back-link" to="/informe-trimestral"><ArrowLeft size={17} />Informes trimestrales</Link>
-    <div className="page-heading"><div><p className="eyebrow">DP-RG.02</p><h1>Informe Trimestral</h1></div><span className="status">{record ? record.workflow_state : 'Nuevo'}</span></div>
+    <div className="page-heading"><div><p className="eyebrow">DP-RG.02</p><h1>{record?.workflow_state?.startsWith('Exento') ? 'Informe Trimestral exento' : 'Informe Trimestral'}</h1></div><span className="status">{record ? record.workflow_state : 'Nuevo'}</span></div>
     <Link className="back-link" to="/informe-trimestral/entregas">Entregas y revisiones</Link>
     {record && <p className="informe-record-meta">Guardado por {record.owner_name} · {record.department_text || record.department_name}{readonly ? ' · Solo lectura' : ''}</p>}
     <form onSubmit={save} className="pat-editor">
@@ -234,7 +238,7 @@ export default function QuarterlyReportPage() {
           <SignatureFields report={report} onChange={changeField} />
         </fieldset>
       </section></div>
-      <PendingList issues={pendingIssues(report)} />
+      <PendingList issues={pendingIssues(report, hasExemptPat)} />
       {error && <p className="error" role="alert">{error}</p>}
       <div className="editor-footer pat-save"><span role="status" className={saved || submitted ? 'saved' : 'muted'}>{submitted ? <><Check size={16} />Informe enviado al jefe inmediato.</> : saved ? <><Check size={16} />Guardado</> : dirty ? 'Cambios sin guardar' : record ? `Versión ${record.version}` : 'Nuevo borrador'}</span>
         {conflict && <button type="button" onClick={() => { if (window.confirm('Se descartarán los cambios de esta pantalla. ¿Recargar el informe del servidor?')) setRetry(retry + 1); }}><RefreshCw size={17} />Recargar versión</button>}

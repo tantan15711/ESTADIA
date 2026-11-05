@@ -118,13 +118,27 @@ class AnnualPlanSerializer(StrictInputMixin, serializers.ModelSerializer):
 
     def to_representation(self, instance):
         result = super().to_representation(instance)
+        exempt = instance.obligations.filter(window__kind='pat', state='exempt').first()
+        if exempt:
+            snapshot = exempt.exemption_snapshot
+            result.update(workflow_state='PAT exento', actions=[],
+                          responsible_name=snapshot.get('owner_name', ''),
+                          affiliation=snapshot.get('affiliation', ''),
+                          department_text=snapshot.get('department', ''),
+                          evaluation_achievements=[], evaluation_causes='', next_year_decisions='',
+                          evaluation_progress=[])
+            return result
         if self.context['view'].action in {'retrieve', 'evaluation'}:
             from .services import accepted_action_progress
+            from oversight.models import Obligation
             progress = accepted_action_progress(instance)
+            exempt_quarters = set(Obligation.objects.filter(owner=instance.owner, window__kind='report',
+                window__year=instance.year, state='exempt').values_list('window__quarter', flat=True))
             for action in result['actions']:
                 values = progress.get(str(action['id']), {'realized': 0, 'realized_months': []})
                 action['realized_months'] = values['realized_months']
                 action['realized_count'] = values['realized']
+                action['exempt_months'] = [month for month in action['months'] if (month - 1) // 3 + 1 in exempt_quarters]
         return result
 
     def get_review_feedback(self, obj) -> dict | None:

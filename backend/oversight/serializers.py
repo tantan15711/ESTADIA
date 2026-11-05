@@ -148,6 +148,16 @@ class ExemptionInput(StrictInputMixin, serializers.Serializer):
     reason = serializers.CharField(max_length=3000, allow_blank=False)
 
 
+class ExemptionRequestInput(StrictInputMixin, serializers.Serializer):
+    obligation = serializers.IntegerField(min_value=1)
+    reason = serializers.CharField(max_length=3000, allow_blank=False)
+
+
+class ExemptionDecisionInput(StrictInputMixin, serializers.Serializer):
+    granted = serializers.BooleanField()
+    note = serializers.CharField(max_length=3000, allow_blank=False)
+
+
 class HistoricalAccessInput(StrictInputMixin, serializers.Serializer):
     """Permiso individual temporal para informes de ejercicios cerrados."""
     version = serializers.IntegerField(min_value=1)

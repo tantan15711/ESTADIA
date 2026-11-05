@@ -29,6 +29,14 @@ function ExtensionRow({ extension, item, run, busy, admin }) {
   </article>;
 }
 
+function ExemptionRow({ request, item, run, busy, admin }) {
+  const [note, setNote] = useState('');
+  const decide = (granted) => run(() => controlApi.decideExemption(request.id, { granted, note }));
+  return <article className="control-review"><div><h2>{item?.owner_name} / {item?.label}</h2><p>{request.reason}</p><p>Solicitada: {dateLabel(request.created_at)}</p><strong>{{ pending: 'Pendiente', granted: 'Concedida', denied: 'Denegada' }[request.status]}</strong>{request.decision_note && <p>Resolución: {request.decision_note}</p>}</div>
+    {admin && request.status === 'pending' && <div><label>Motivo de la decisión<textarea maxLength={3000} value={note} onChange={(e) => setNote(e.target.value)} /></label><div className="control-actions"><button disabled={busy || !note.trim()} onClick={() => decide(true)}><Check size={17} />Conceder</button><button disabled={busy || !note.trim()} onClick={() => decide(false)}><X size={17} />Denegar</button></div></div>}
+  </article>;
+}
+
 /** Panel de Planeacion y bandeja personal comparten datos autorizados por Django.
  * kind=pat/report limita cada formato; nunca altera los permisos del servidor.
  */
@@ -93,7 +101,11 @@ export default function ControlPage({ kind = '' }) {
     const delivery = data.obligations.find((entry) => entry.id === extension.obligation);
     return delivery && (!kind || delivery.kind === kind) && matches(delivery);
   }) || [];
-  const tabs = [['deliveries', 'Entregas', ClipboardCheck], ...(kind ? [['documents', 'Documentos guardados', FolderOpen]] : []), ...(monitor && !kind ? [['metrics', 'Cumplimiento', BarChart3], ['government', 'Gobierno', Landmark]] : []), ['extensions', 'Prórrogas', CalendarDays], ...(user.is_superuser && !kind ? [['calendar', 'Calendario', CalendarDays], ['people', 'Usuarios', Users]] : [])];
+  const exemptions = data?.exemptions.filter((application) => {
+    const delivery = data.obligations.find((entry) => entry.id === application.obligation);
+    return delivery && (!kind || delivery.kind === kind) && matches(delivery);
+  }) || [];
+  const tabs = [['deliveries', 'Entregas', ClipboardCheck], ...(kind ? [['documents', 'Documentos guardados', FolderOpen]] : []), ...(monitor && !kind ? [['metrics', 'Cumplimiento', BarChart3], ['government', 'Gobierno', Landmark]] : []), ['extensions', 'Prórrogas', CalendarDays], ['exemptions', 'Exenciones', ClipboardCheck], ...(user.is_superuser && !kind ? [['calendar', 'Calendario', CalendarDays], ['people', 'Usuarios', Users]] : [])];
   const adminUrl = new URL('/admin/accounts/user/', window.location.origin);
   if (import.meta.env.DEV) adminUrl.port = '8000';
   return <div className="control-page">
@@ -102,7 +114,7 @@ export default function ControlPage({ kind = '' }) {
     {!data ? !error && <p role="status">Cargando seguimiento...</p> : <>
       {data.blocked && <p className="error">Tienes informes vencidos. Puedes entregarlos, corregir devoluciones, consultar documentos o solicitar una prórroga.</p>}
       <div className="control-tabs" role="tablist" aria-label="Secciones de seguimiento">{tabs.map(([id, label, Icon]) => <button key={id} role="tab" aria-label={label} aria-selected={tab === id} onClick={() => safeNavigate(() => { setTab(id); setSelected(null); })}><Icon size={17} />{label}{id === 'government' && featuredCount > 0 && <span className="featured-count" title={`${featuredCount} informes destacados`}>{featuredCount}</span>}</button>)}</div>
-      {['deliveries', 'documents', 'metrics', 'government', 'extensions'].includes(tab) && <div className={`control-filters ${kind === 'pat' ? 'control-filters-annual' : ''}`}><label>Ejercicio{kind ? <input aria-label="Ejercicio" type="number" min="2000" max="2100" placeholder="Todos" value={year} onChange={(e) => setYear(e.target.value)} /> : <select aria-label="Ejercicio" value={year} onChange={(e) => setYear(e.target.value)}><option value="">Todos</option>{[...new Set([new Date().getFullYear(), ...data.windows.map((w) => w.year)])].sort((a, b) => b - a).map((y) => <option key={y}>{y}</option>)}</select>}</label>{kind !== 'pat' && <label>Trimestre<select aria-label="Trimestre" value={quarter} onChange={(e) => setQuarter(e.target.value)}><option value="">Todos / anual</option>{[1, 2, 3, 4].map((q) => <option key={q} value={q}>{q}</option>)}</select></label>}<label>Persona o área<input type="search" value={search} onChange={(e) => setSearch(e.target.value)} /></label></div>}
+      {['deliveries', 'documents', 'metrics', 'government', 'extensions', 'exemptions'].includes(tab) && <div className={`control-filters ${kind === 'pat' ? 'control-filters-annual' : ''}`}><label>Ejercicio{kind ? <input aria-label="Ejercicio" type="number" min="2000" max="2100" placeholder="Todos" value={year} onChange={(e) => setYear(e.target.value)} /> : <select aria-label="Ejercicio" value={year} onChange={(e) => setYear(e.target.value)}><option value="">Todos</option>{[...new Set([new Date().getFullYear(), ...data.windows.map((w) => w.year)])].sort((a, b) => b - a).map((y) => <option key={y}>{y}</option>)}</select>}</label>{kind !== 'pat' && <label>Trimestre<select aria-label="Trimestre" value={quarter} onChange={(e) => setQuarter(e.target.value)}><option value="">Todos / anual</option>{[1, 2, 3, 4].map((q) => <option key={q} value={q}>{q}</option>)}</select></label>}<label>Persona o área<input type="search" value={search} onChange={(e) => setSearch(e.target.value)} /></label></div>}
       {tab === 'deliveries' && <>
         {!monitor && ['director', 'jefe_superior'].includes(user.role) && <h2>Equipo a cargo</h2>}
         <div className="control-totals"><div><strong>{totals.expected}</strong><span>Entregas esperadas</span></div><div><strong>{totals.exempt}</strong><span>Exentas</span></div><div><strong>{totals.accepted}</strong><span>Aceptadas</span></div><div><strong>{totals.reviewing}</strong><span>En revisión</span></div><div><strong>{totals.overdue}</strong><span>Pendientes vencidas</span></div><div><strong>{totals.late}</strong><span>Entregas tardías</span></div></div>
@@ -116,6 +128,7 @@ export default function ControlPage({ kind = '' }) {
         {!quarter && <ActionAssessmentPanel metrics={annualMetrics} people={data.people} admin={user.is_superuser} busy={busy} run={run} />}</>}
       {tab === 'government' && <><label className="government-filter">Dictamen<select aria-label="Dictamen" value={governmentState} onChange={(e) => setGovernmentState(e.target.value)}><option value="all">Todos los destacados</option><option value="waiting">Informe aún no aceptado</option><option value="pending">Pendiente de dictamen</option><option value="suitable">Aptos para gobierno</option><option value="unsuitable">No aptos para gobierno</option></select></label>{government.map((e) => <GovernmentRow key={`${e.obligation}-${e.entry_id}`} entry={e} run={run} busy={busy} admin={user.is_superuser} />)}{!government.length && <p className="empty">No hay informes destacados para esta consulta.</p>}</>}
       {tab === 'extensions' && <>{extensions.map((e) => <ExtensionRow key={e.id} extension={e} item={data.obligations.find((o) => o.id === e.obligation)} run={run} busy={busy} admin={user.is_superuser} />)}{!extensions.length && <p className="empty">No hay solicitudes de prórroga.</p>}</>}
+      {tab === 'exemptions' && <>{exemptions.map((application) => <ExemptionRow key={application.id} request={application} item={data.obligations.find((o) => o.id === application.obligation)} run={run} busy={busy} admin={user.is_superuser} />)}{!exemptions.length && <p className="empty">No hay solicitudes de exención.</p>}</>}
       {tab === 'calendar' && user.is_superuser && <CalendarPanel data={data} run={run} busy={busy} />}
       {tab === 'people' && user.is_superuser && <PeoplePanel data={data} busy={busy} run={run} adminUrl={adminUrl.href} />}
     </>}

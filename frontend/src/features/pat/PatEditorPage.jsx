@@ -171,7 +171,7 @@ export default function PatEditorPage() {
   const printedDepartment = draft.department_text || record?.department_name || user.department_text || user.department_name || 'Sin departamento definido';
   return <>
     <Link className="back-link" to={reviewId ? controlHref : '/pat'}><ArrowLeft size={17} />{reviewId ? 'Volver a entregas' : 'PAT'}</Link>
-    <div className="page-heading"><div><p className="eyebrow">DP-RG.01</p><h1>Programa Anual de Trabajo</h1></div><span className="status">{record?.workflow_state || 'Borrador'}</span></div>
+    <div className="page-heading"><div><p className="eyebrow">DP-RG.01</p><h1>{record?.workflow_state === 'PAT exento' ? 'PAT exento' : 'Programa Anual de Trabajo'}</h1></div><span className="status">{record?.workflow_state || 'Borrador'}</span></div>
     {!reviewId && <Link className="back-link" to="/seguimiento">Entregas y revisión institucional</Link>}
     {reviewLoadError && <p className="error" role="alert">{reviewLoadError}</p>}
     <form onSubmit={save} className="pat-editor">
@@ -208,7 +208,7 @@ export default function PatEditorPage() {
         {!readonly && <button className="primary" disabled={busy || conflict || (!dirty && !!record)}><Save size={17} />{busy && !sending ? 'Guardando...' : 'Guardar PAT'}</button>}
         {record?.can_evaluate && <button type="button" className="primary" disabled={busy || conflict || !evaluationDirty} onClick={saveEvaluation}><Save size={17} />Guardar evaluación</button>}
         {!readonly && (!record || record.owner === user.id) && <button type="button" onClick={send} disabled={!record || dirty || busy || exporting || conflict} title={!record || dirty ? 'Guarda los cambios del PAT antes de enviarlo' : 'Enviar la versión guardada al jefe inmediato asignado'}><Send size={17} />{sending ? 'Enviando...' : 'Enviar al jefe inmediato'}</button>}
-        <button type="button" onClick={download} disabled={!record || dirty || evaluationDirty || busy || exporting || conflict} title={!record || dirty || evaluationDirty ? 'Guarda los cambios antes de descargar' : 'Descargar versión guardada'}><Download size={17} />{exporting ? 'Generando PDF...' : 'Descargar PDF'}</button>
+        <button type="button" onClick={download} disabled={!record || dirty || evaluationDirty || busy || exporting || conflict || record?.workflow_state === 'PAT exento'} title={!record || dirty || evaluationDirty ? 'Guarda los cambios antes de descargar' : 'Descargar versión guardada'}><Download size={17} />{exporting ? 'Generando PDF...' : 'Descargar PDF'}</button>
       </div>
     </form>
   </>;

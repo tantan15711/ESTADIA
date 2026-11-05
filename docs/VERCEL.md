@@ -30,9 +30,10 @@ Vercel (no en Git):
 - `DJANGO_TRUST_PROXY_SSL_HEADER=True` solo despues de confirmar que Vercel
   establece `X-Forwarded-Proto` y no acepta un valor suplantado.
 
-Usar HTTPS. Probar `manage.py check --deploy` con esas variables, ejecutar
-`manage.py migrate` una vez contra la base remota, y verificar el conteo de
-registros. Las migraciones no se ejecutan en cada solicitud de la funcion. La
+Usar HTTPS. Probar `manage.py check --deploy` con esas variables y verificar el
+conteo de registros. `backend/vercel.json` ejecuta `manage.py migrate --noinput`
+durante cada build de produccion, antes de `collectstatic`; las previews no
+migran la base. Las migraciones no se ejecutan en cada solicitud de la funcion. La
 base remota debe incluir los datos locales *o* partir de cero; no importar un
 volcado sobre una base con datos sin un plan de combinacion previo.
 

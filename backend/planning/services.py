@@ -105,12 +105,21 @@ def accepted_action_progress(plan):
     return {key: {'realized': len(credited[key]), 'realized_months': sorted(performed[key])} for key in actions}
 
 
+def effective_planned_months(plan, action):
+    """No exige los meses de informes exentos al medir el cumplimiento anual."""
+    from oversight.models import Obligation
+    exempt_quarters = set(Obligation.objects.filter(
+        owner=plan.owner, window__kind='report', window__year=plan.year,
+        state='exempt').values_list('window__quarter', flat=True))
+    return sum((month.month - 1) // 3 + 1 not in exempt_quarters for month in action.schedule.all())
+
+
 def evaluation_progress(plan):
     """Avance del PAT por meses: (100 / meses programados) * meses realizados."""
     result = []
     accepted = accepted_action_progress(plan)
     for action in plan.actions.filter(is_active=True).prefetch_related('schedule').order_by('number'):
-        planned = action.schedule.count()
+        planned = effective_planned_months(plan, action)
         progress = accepted.get(str(action.pk), {'realized': 0, 'realized_months': []})
         realized, realized_months = progress['realized'], progress['realized_months']
         percent = (Decimal(100) / planned * realized).quantize(Decimal('.01')) if planned else None

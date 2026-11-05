@@ -12,7 +12,7 @@ from accounts.models import Department, User
 from forms_app.models import AuditEvent, FormDefinition, Record
 from forms_app.registry import FORM_DEFINITIONS
 from planning.models import AnnualPlan, PlannedAction, ActionMonth
-from .models import ReportingWindow, EvaluationAssignment, Obligation, ObligationReviewStep, Extension, WorkflowEvent
+from .models import ReportingWindow, EvaluationAssignment, Obligation, ObligationReviewStep, Extension, ExemptionRequest, WorkflowEvent
 from .services import overdue, reviewer_chain, create_review_steps, required_monthly_occurrences, validate_report
 
 
@@ -49,6 +49,95 @@ class ControlTests(TestCase):
         window = ReportingWindow.objects.create(kind='report', year=self.year, quarter=self.quarter,
             opens_at=self.now-timedelta(days=2), closes_at=self.now+timedelta(days=-1 if closed else 2), evaluation_date=timezone.localdate())
         return Obligation.objects.create(window=window, owner=self.worker, department=self.area, supervisor=self.boss, plan=self.plan)
+
+    def test_exemption_request_needs_titular_and_keeps_blank_record(self):
+        application = self.post('exemption-requests', {'obligation': self.item.pk, 'reason': 'Relevo de personal'})
+        self.assertEqual(application.status_code, 201, application.data)
+        request_id = application.data['id']
+        self.assertEqual(self.post(f'exemption-requests/{request_id}/decide',
+                                   {'granted': True, 'note': 'Procede'}, self.boss).status_code, 403)
+        self.assertEqual(self.post(f'exemption-requests/{request_id}/decide',
+                                   {'granted': False, 'note': 'Faltan pruebas'}, self.admin).status_code, 200)
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.state, 'draft')
+        self.assertEqual(ExemptionRequest.objects.get(pk=request_id).status, 'denied')
+        extension = self.post('extensions', {'obligation': self.item.pk,
+            'reason': 'Regularizar la entrega',
+            'requested_until': (self.now + timedelta(days=4)).isoformat()})
+        self.assertEqual(extension.status_code, 201, extension.data)
+        second = self.post('exemption-requests', {'obligation': self.item.pk, 'reason': 'Se adjuntó justificación'})
+        approved = self.post(f'exemption-requests/{second.data["id"]}/decide',
+                             {'granted': True, 'note': 'Cambio de responsable comprobado'}, self.admin)
+        self.assertEqual(approved.status_code, 200, approved.data)
+        self.item.refresh_from_db()
+        self.assertEqual(self.item.state, 'exempt')
+        self.assertEqual(self.item.exemption_snapshot['title'], 'PAT exento')
+        self.assertEqual(self.item.entries, [])
+        self.client.force_authenticate(self.worker)
+        blank_pat = self.client.get(f'/api/v1/annual-plans/{self.plan.pk}/')
+        self.assertEqual(blank_pat.status_code, 200)
+        self.assertEqual(blank_pat.data['actions'], [])
+        self.assertFalse(blank_pat.data['can_edit'])
+        self.assertEqual(self.post('exemption-requests', {'obligation': self.item.pk, 'reason': 'Otra'}, self.worker).status_code, 403)
+
+    def test_exempt_report_unblocks_next_assigned_quarter(self):
+        year = 2027
+        previous_window = ReportingWindow.objects.create(kind='report', year=year, quarter=1,
+            opens_at=self.now-timedelta(days=2), closes_at=self.now+timedelta(days=2))
+        previous = Obligation.objects.create(window=previous_window, owner=self.worker,
+            department=self.area, supervisor=self.boss)
+        ReportingWindow.objects.create(kind='report', year=year, quarter=2,
+            opens_at=self.now-timedelta(days=2), closes_at=self.now+timedelta(days=2))
+        from .services import prior_report_block_reason
+        self.assertTrue(prior_report_block_reason(self.worker, year, 2))
+        application = self.post('exemption-requests', {'obligation': previous.pk, 'reason': 'Sin documentación anterior'})
+        self.assertEqual(application.status_code, 201, application.data)
+        approved = self.post(f'exemption-requests/{application.data["id"]}/decide',
+                             {'granted': True, 'note': 'Aprobado'}, self.admin)
+        self.assertEqual(approved.status_code, 200, approved.data)
+        self.assertFalse(prior_report_block_reason(self.worker, year, 2))
+
+    def test_exempt_report_removes_its_months_from_pat_denominator(self):
+        from planning.services import effective_planned_months
+        self.item.state = 'accepted'
+        self.item.save(update_fields=['state'])
+        report = self.report()
+        self.assertEqual(effective_planned_months(self.plan, self.activity), 1)
+        application = self.post('exemption-requests', {'obligation': report.pk, 'reason': 'Cambio de responsable'})
+        self.assertEqual(application.status_code, 201, application.data)
+        self.assertEqual(self.post(f'exemption-requests/{application.data["id"]}/decide',
+                                   {'granted': True, 'note': 'Procede'}, self.admin).status_code, 200)
+        self.assertEqual(effective_planned_months(self.plan, self.activity), 0)
+
+    def test_exempt_pat_allows_new_report_with_independent_activity(self):
+        self.worker.first_name = 'Ana'
+        self.worker.save(update_fields=['first_name'])
+        self.boss.first_name = 'Luis'
+        self.boss.save(update_fields=['first_name'])
+        window = ReportingWindow.objects.create(kind='report', year=self.year, quarter=self.quarter,
+            opens_at=self.now-timedelta(days=1), closes_at=self.now+timedelta(days=2))
+        report = Obligation.objects.create(window=window, owner=self.worker,
+            department=self.area, supervisor=self.boss)
+        form = FormDefinition.objects.create(**next(data for data in FORM_DEFINITIONS
+            if data['code'] == 'informe-trimestral'))
+        record = Record.objects.create(form=form, owner=self.worker, department=self.area,
+            year=self.year, period=self.quarter, schema_version=form.schema_version,
+            data={'reporting_mode': 'monthly', 'pat_plan_id': '', 'actions': [{
+                'entry_id': str(uuid4()), 'in_pat': 'no', 'pat_action': 'Actividad del trimestre',
+                'unit': 'Eventos', 'completion': 'si', 'done_date': str(timezone.localdate()),
+                'description': 'Actividad realizada', 'shortfall_reason': ''}],
+                'prepared_by': 'Ana', 'report_date': str(timezone.localdate()), 'approved_by': 'Luis'})
+        payload = {'record_version': record.version, 'obligation_version': report.version}
+        self.assertEqual(self.post(f'prepare-record/{record.pk}', payload).status_code, 400)
+        application = self.post('exemption-requests', {'obligation': self.item.pk,
+            'reason': 'Relevo de personal sin PAT anterior'})
+        self.assertEqual(application.status_code, 201, application.data)
+        self.assertEqual(self.post(f'exemption-requests/{application.data["id"]}/decide',
+            {'granted': True, 'note': 'Procede'}, self.admin).status_code, 200)
+        prepared = self.post(f'prepare-record/{record.pk}', payload)
+        self.assertEqual(prepared.status_code, 200, prepared.data)
+        self.assertIsNone(prepared.data['plan'])
+        self.assertEqual(self.change('submit', item=report).status_code, 200)
 
     def entries(self, **changes):
         return [dict(id=str(uuid4()), action=str(self.activity.id), description='Actividad', unit='Eventos', realized='2.00',

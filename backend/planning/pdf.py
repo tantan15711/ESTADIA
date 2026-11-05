@@ -166,7 +166,7 @@ def action_table(plan):
         months = {m.month for m in a.schedule.all()}
         action_progress = progress.get(a.number, {})
         realized_months = set(action_progress.get('realized_months', []))
-        quantity = len(months)
+        quantity = action_progress.get('planned', len(months))
         actual = action_progress.get('realized', 0)
         percentage = progress.get(a.number, {}).get('percentage')
         height = max(62, min(240, stringWidth(a.unit or '', CENTER.fontName, CENTER.fontSize) + 12))

@@ -31,6 +31,7 @@
 .sheet-actions .month-half { display:flex; align-items:center; justify-content:center; min-height:0; margin:0; cursor:pointer; }
 .sheet-actions .planned-half { border-bottom:1px solid #333; }
 .sheet-actions .scheduled .planned-half { background:#69245f; }
+.sheet-actions .exempt .planned-half { background:#e4e8e8; }
 .sheet-actions .realized .realized-half { background:#05a8e3; }
 .sheet-actions .month-half input[type=checkbox] { display:block; width:16px; height:16px; min-width:16px; margin:0; accent-color:#69245f; padding:0; }
 .sheet-actions .realized-half input[type=checkbox] { accent-color:#087fae; }

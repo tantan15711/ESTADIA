@@ -49,6 +49,7 @@ export function PatSyncStatus({ state, quarter, year, onRefresh, onPlan }) {
   if (quarter && status === 'loading') text = 'Consultando tus PAT…';
   else if (quarter && status === 'choose') text = `Selecciona el PAT ${year} que corresponde a este informe. No se cargarán acciones hasta que lo confirmes.`;
   else if (quarter && status === 'none') text = `No encontré un PAT ${year} a tu nombre. Solicita que se registre antes de guardar este informe.`;
+  else if (quarter && status === 'exempt') text = `El PAT ${year} fue exentado por Planeación. Puedes informar actividades de este trimestre como acciones no previstas en el PAT.`;
   else if (quarter && status === 'error') text = `No se pudo consultar el PAT: ${message}`;
   else if (quarter && status === 'ready') text = count
     ? `Se cargaron ${count} ${count === 1 ? 'actividad' : 'actividades'} programadas o pendientes para el trimestre ${quarter}. Indica si cada una se cumplió.`

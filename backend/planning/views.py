@@ -123,6 +123,8 @@ class AnnualPlanViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
         """
         from forms_app.views import Conflict
         plan = self.get_object()
+        if plan.obligations.filter(window__kind='pat', state='exempt').exists():
+            raise PermissionDenied('El PAT exento se consulta como constancia sin actividades en Entregas.')
         version = parse_integer(request.query_params.get('version'), 'version', 1, 2147483647)
         if version != plan.version:
             raise Conflict()
@@ -145,6 +147,8 @@ class AnnualPlanViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
         no se divide en metas de unidades trimestrales.
         """
         plan = self.get_object()
+        if plan.obligations.filter(window__kind='pat', state='exempt').exists():
+            raise PermissionDenied('El PAT exento no contiene acciones para un informe.')
         quarter = parse_integer(request.query_params.get('quarter'), 'quarter', 1, 4)
         months = list(range(quarter * 3 - 2, quarter * 3 + 1))
         actions = [a for a in plan.actions.all() if a.is_active and any(m.month in months for m in a.schedule.all())]
@@ -172,7 +176,8 @@ class AnnualPlanViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, mixins
                 raise serializers.ValidationError({'plan': 'UUID de PAT no válido.'})
             plan = get_object_or_404(self.get_queryset(), pk=plan_id)
             owner, department = plan.owner, plan.department
-        plans = self.get_queryset().filter(owner=owner, department=department, year=year - 1)
+        plans = self.get_queryset().filter(owner=owner, department=department, year=year - 1).exclude(
+            obligations__window__kind='pat', obligations__state='exempt')
         source = [{
             'id': p.id, 'year': p.year, 'responsible_name': p.responsible_name,
             'actions': [a for a in p.actions.all() if a.is_active],

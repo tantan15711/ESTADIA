@@ -184,14 +184,14 @@ export function mergeActions(current, fresh, { carry = false } = {}) {
 }
 
 /** Lo que falta para poder enviar el informe. Guardar un borrador incompleto sí se permite. */
-export function pendingIssues(report) {
+export function pendingIssues(report, hasExemptPat = false) {
   const issues = [];
   const { min, max } = quarterRange(report.year, report.quarter);
   if (!report.prepared_by?.trim()) issues.push('Nombre de quien elaboró no configurado. Pide al Titular de Planeación que corrija el perfil.');
   if (!report.report_date) issues.push('Fecha de elaboración no definida. Recarga el informe.');
   if (!report.approved_by?.trim()) issues.push('Nombre del jefe inmediato no configurado. Pide al Titular de Planeación que corrija el perfil.');
   if (!report.quarter) issues.push('Selecciona el trimestre.');
-  if (!report.pat_plan_id) issues.push('Selecciona el PAT de origen.');
+  if (!report.pat_plan_id && !hasExemptPat) issues.push('Selecciona el PAT de origen.');
   if (!report.work_area.trim()) issues.push('Completa el área de trabajo.');
   if (!report.actions.length) issues.push('No hay acciones que reportar.');
   report.actions.forEach((a, i) => {

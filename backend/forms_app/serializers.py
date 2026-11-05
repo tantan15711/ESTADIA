@@ -59,6 +59,23 @@ class RecordSerializer(serializers.ModelSerializer):
                   'created_at', 'updated_at', 'can_edit', 'can_delete', 'workflow_state', 'review_issues']
         read_only_fields = ['id', 'owner', 'department', 'department_text', 'status', 'schema_version', 'created_at', 'updated_at']
 
+    def to_representation(self, instance):
+        result = super().to_representation(instance)
+        delivery = getattr(instance, 'official_delivery', None)
+        if delivery and delivery.state == 'exempt':
+            snapshot = delivery.exemption_snapshot
+            result['title'] = snapshot.get('title', 'Informe Trimestral exento')
+            result['data'] = {
+                'work_area': snapshot.get('affiliation', ''),
+                'area_trabajo': snapshot.get('affiliation', ''),
+                'prepared_by': snapshot.get('owner_name', ''),
+                'month_year': timezone.localdate(delivery.exempted_at).strftime('%Y-%m') if delivery.exempted_at else '',
+                'report_date': timezone.localdate(delivery.exempted_at).isoformat() if delivery.exempted_at else '',
+                'actions': [], 'pat_plan_id': '',
+            }
+            result['department_text'] = snapshot.get('department', '')
+        return result
+
     def get_can_edit(self, obj) -> bool:
         """Orienta la interfaz; no sustituye la comprobacion de permisos del servidor."""
         return can_edit(obj, self.context['request'].user)

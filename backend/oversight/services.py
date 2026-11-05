@@ -96,12 +96,15 @@ def prior_report_block_reason(owner, year, quarter):
     el envío; un borrador o un estado de revisión sin fecha de envío no lo hacen.
     Los periodos heredados de 2026/T1-T3 solo bloquean si fueron asignados.
     """
-    if quarter <= 1 or (year == 2026 and quarter == 4):
+    if quarter <= 1:
         return ''
     previous = {row.window.quarter: row for row in Obligation.objects.filter(
         owner=owner, window__kind='report', window__year=year,
         window__quarter__lt=quarter,
     ).select_related('window')}
+    # El arranque de 2026/T4 no exige trimestres que nunca se asignaron.
+    if year == 2026 and quarter == 4 and not previous:
+        return ''
     for number in range(1, quarter):
         row = previous.get(number)
         if not row and year == 2026:
@@ -176,6 +179,10 @@ def required_monthly_occurrences(item, plan):
                     pending.discard(key)
                 else:
                     pending.add(key)
+    exempt_quarters = set(Obligation.objects.filter(
+        owner=item.owner, window__kind='report', window__year=item.window.year,
+        window__quarter__lt=quarter, state='exempt').values_list('window__quarter', flat=True))
+    pending = {key for key in pending if (key[1] - 1) // 3 + 1 not in exempt_quarters}
     return required | pending
 
 
@@ -185,14 +192,20 @@ def validate_report(item, plan, entries, monthly=False):
     En modo mensual se informa cada mes programado por separado. El porcentaje
     anual suma únicamente informes aceptados por Planeación.
     """
-    if not Obligation.objects.filter(owner=item.owner, window__kind='pat', window__year=item.window.year,
-                                     plan=plan, state='accepted').exists():
-        raise ValidationError('El informe requiere el PAT aceptado de la misma persona y ejercicio.')
-    actions = {str(a.id): a for a in plan.actions.filter(is_active=True).prefetch_related('schedule')}
+    if plan is None:
+        if not Obligation.objects.filter(owner=item.owner, window__kind='pat',
+                                         window__year=item.window.year, state='exempt').exists():
+            raise ValidationError('El informe requiere un PAT aceptado o una exención del PAT aprobada.')
+        actions = {}
+    else:
+        if not Obligation.objects.filter(owner=item.owner, window__kind='pat', window__year=item.window.year,
+                                         plan=plan, state='accepted').exists():
+            raise ValidationError('El informe requiere el PAT aceptado de la misma persona y ejercicio.')
+        actions = {str(a.id): a for a in plan.actions.filter(is_active=True).prefetch_related('schedule')}
     months = range(item.window.quarter * 3 - 2, item.window.quarter * 3 + 1)
     required = {key for key, a in actions.items() if any(m.month in months for m in a.schedule.all())}
     seen, keys = set(), set()
-    required_occurrences = required_monthly_occurrences(item, plan) if monthly else set()
+    required_occurrences = required_monthly_occurrences(item, plan) if monthly and plan else set()
     seen_occurrences = set()
     today = timezone.localdate()
     for entry in entries:
@@ -296,7 +309,9 @@ def transition(item, user, action, note, issues=None):
         reason = submission_block_reason(item)
         if reason:
             raise PermissionDenied(reason)
-        if not item.plan_id:
+        exempt_pat = item.window.kind == 'report' and Obligation.objects.filter(
+            owner=item.owner, window__kind='pat', window__year=item.window.year, state='exempt').exists()
+        if not item.plan_id and not exempt_pat:
             raise ValidationError('Guarda primero el PAT o el informe vinculado.')
         corrections = item.state == 'correction'
         pending = overdue(user)
@@ -361,7 +376,8 @@ def transition(item, user, action, note, issues=None):
     # Guardar campos del PAT sin depender de request o campos derivados de permisos.
     extra = {'version': item.version, 'state': item.state, 'review_index': item.review_index,
              'reviewers': [reviewer.pk for reviewer in item.reviewers()],
-             'entries': item.entries, 'plan_id': str(item.plan_id), 'plan_version': item.plan.version,
+             'entries': item.entries, 'plan_id': str(item.plan_id) if item.plan_id else None,
+             'plan_version': item.plan.version if item.plan_id else None,
              'submitted_at': item.submitted_at, 'late': item.late}
     if action == 'submit':
         extra.update(submitted_by=user.pk, sender_username=user.username,

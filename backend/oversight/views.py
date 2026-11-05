@@ -22,11 +22,11 @@ from accounts.models import AssignmentHistory
 from forms_app.models import Record
 from forms_app.views import Conflict
 from planning.models import AnnualPlan, PlannedAction
-from .models import ReportingWindow, EvaluationAssignment, Obligation, Extension, GovernmentDecision, ActionAssessment
+from .models import ReportingWindow, EvaluationAssignment, Obligation, Extension, ExemptionRequest, GovernmentDecision, ActionAssessment
 from .serializers import (WindowInput, AssignmentInput, BulkAssignmentInput, SupervisorGroupInput, DeliveryInput, EntryInput,
                           PrepareRecordInput, TransitionInput,
                           ExtensionInput, ExtensionDecisionInput, GovernmentInput, ActionAssessmentInput, ReportAccessInput,
-                          ExemptionInput, HistoricalAccessInput)
+                          ExemptionInput, ExemptionRequestInput, ExemptionDecisionInput, HistoricalAccessInput)
 from .services import (monitoring, visible_obligations, reviewer_chain, create_review_steps, deadline, overdue, guard_new_work,
                        guard_version, guard_window, validate_report, transition, log_event, EDITABLE, submission_block_reason)
 from .report_bridge import entries_from_record
@@ -52,6 +52,30 @@ def locked_item(user, pk):
     if item.plan_id:
         item.plan = AnnualPlan.objects.select_for_update().get(pk=item.plan_id)
     return item
+
+
+def grant_exemption(item, actor, reason):
+    """Congela una entrega nunca enviada sin atribuirle un cumplimiento ficticio."""
+    if item.state != 'draft' or item.submitted_at:
+        raise ValidationError('Solo se puede exentar una entrega pendiente que nunca se envió.')
+    item.exemption_snapshot = {
+        'title': 'PAT exento' if item.window.kind == 'pat' else 'Informe Trimestral exento',
+        'owner_name': item.owner.get_full_name() or item.owner.username,
+        'affiliation': item.owner.affiliation or (item.owner.department.name if item.owner.department_id else ''),
+        'department': item.owner.department_text or item.department.name,
+        'year': item.window.year, 'quarter': item.window.quarter,
+    }
+    item.state = 'exempt'
+    item.entries = []
+    item.exemption_reason = reason
+    item.exempted_by = actor
+    item.exempted_at = timezone.now()
+    item.version += 1
+    item.save()
+    log_event(actor, 'exempted', item, reason, {
+        'version': item.version, 'snapshot': item.exemption_snapshot,
+        'exempted_at': item.exempted_at, 'exempted_by': actor.pk,
+    })
 
 
 def guard_delivery_capture(item, user):
@@ -94,7 +118,10 @@ def item_data(item, user):
     last_send = next((h for h in history if h['action'] == 'submit'), None)
     received_entries = last_send['snapshot'].get('entries', []) if last_send else item.entries if item.submitted_at else []
     block_reason = submission_block_reason(item)
-    return {'id': item.id, 'window': item.window_id, 'label': str(item.window), 'kind': item.window.kind,
+    return {'id': item.id, 'window': item.window_id,
+            'label': (f'{item.exemption_snapshot.get("title")} {item.window.year}' +
+                      (f' / T{item.window.quarter}' if item.window.quarter else '')) if item.state == 'exempt' and item.exemption_snapshot else str(item.window),
+            'kind': item.window.kind,
             'year': item.window.year, 'quarter': item.window.quarter, 'owner': item.owner_id,
             'owner_name': item.owner.get_full_name() or item.owner.username,
             'department': item.department.name, 'supervisor': item.supervisor_id,
@@ -107,7 +134,7 @@ def item_data(item, user):
             'state': item.state, 'state_label': item.get_state_display(), 'version': item.version,
             'approved_by_role': {'superadmin': 'Titular de Planeación', 'auxiliar': 'Auxiliar de Planeación'}.get(approved_as),
             'entries': item.entries, 'submitted_at': item.submitted_at, 'late': item.late,
-            'exemption_reason': item.exemption_reason, 'exempted_at': item.exempted_at,
+            'exemption_reason': item.exemption_reason, 'exemption_snapshot': item.exemption_snapshot, 'exempted_at': item.exempted_at,
             'exempted_by': item.exempted_by_id,
             'historical_access_until': item.historical_access_until,
             'historical_access_reason': item.historical_access_reason,
@@ -119,7 +146,7 @@ def item_data(item, user):
             'can_edit': item.owner_id == user.id and item.state in EDITABLE, 'can_review': reviewer,
             'can_approve': approver,
             'plan_actions': [{'id': str(a.pk), 'number': a.number, 'description': a.description}
-                             for a in item.plan.actions.filter(is_active=True)] if item.plan_id and item.window.kind == 'pat' else [],
+                             for a in item.plan.actions.filter(is_active=True)] if item.plan_id and item.window.kind == 'pat' and item.state != 'exempt' else [],
             'history': history}
 
 
@@ -147,7 +174,8 @@ class ControlViewSet(viewsets.ViewSet):
                     except (ModelValidationError, ValidationError):
                         can_assign = False
                 person_data['can_assign'] = can_assign
-        plans = AnnualPlan.objects.filter(owner=user).prefetch_related('actions__schedule')
+        plans = AnnualPlan.objects.filter(owner=user).exclude(
+            obligations__window__kind='pat', obligations__state='exempt').prefetch_related('actions__schedule')
         accepted_plan_ids = set(Obligation.objects.filter(owner=user, window__kind='pat', state='accepted').values_list('plan_id', flat=True))
         plan_choices = [{'id': p.id, 'year': p.year, 'version': p.version, 'name': p.responsible_name,
                          'accepted': p.id in accepted_plan_ids,
@@ -156,6 +184,8 @@ class ControlViewSet(viewsets.ViewSet):
                                      for a in p.actions.all() if a.is_active]} for p in plans]
         extensions = list(Extension.objects.filter(obligation_id__in=ids).order_by('-id').values(
             'id', 'obligation', 'reason', 'requested_until', 'status', 'granted_until', 'decision_note', 'created_at'))
+        exemptions = list(ExemptionRequest.objects.filter(obligation_id__in=ids).order_by('-id').values(
+            'id', 'obligation', 'reason', 'status', 'decision_note', 'created_at', 'decided_at'))
         assignments = list(AssignmentHistory.objects.select_related('person', 'department', 'supervisor', 'actor')
                            .values('person_id', 'person__username', 'department__name', 'supervisor__username',
                                    'effective_from', 'effective_until', 'reason', 'actor__username')[:500]) if user.is_superuser else []
@@ -180,7 +210,8 @@ class ControlViewSet(viewsets.ViewSet):
             if item.window.kind != 'pat' or item.state != 'accepted':
                 continue
             for a in item.plan.actions.filter(is_active=True).select_related('assessment__actor').prefetch_related('schedule'):
-                planned = len(a.schedule.all())
+                from planning.services import effective_planned_months
+                planned = effective_planned_months(item.plan, a)
                 realized = accepted_realized(a)
                 percent = (Decimal(100) / planned * realized).quantize(Decimal('.01')) if planned else None
                 assessment = getattr(a, 'assessment', None)
@@ -199,7 +230,7 @@ class ControlViewSet(viewsets.ViewSet):
         return Response({'windows': [window_data(w) for w in windows], 'obligations': [item_data(o, user) for o in obligations],
                          'people': people_data, 'plans': plan_choices,
                          'assignments': assignments, 'evaluation_assignments': evaluation_assignments,
-                         'extensions': extensions, 'government': government, 'action_metrics': action_metrics,
+                         'extensions': extensions, 'exemptions': exemptions, 'government': government, 'action_metrics': action_metrics,
                          'blocked': bool(overdue(user)) and not user.is_superuser})
 
     @extend_schema(request=ActionAssessmentInput, responses=OpenApiTypes.OBJECT)
@@ -465,11 +496,13 @@ class ControlViewSet(viewsets.ViewSet):
         if missing_signatures:
             raise ValidationError('No se puede preparar el informe: falta ' + ', '.join(missing_signatures) +
                                   '. Pide al Titular de Planeación que configure el perfil y vuelve a guardar.')
-        if not record.data.get('pat_plan_id'):
+        pat_id = record.data.get('pat_plan_id')
+        if not pat_id and not Obligation.objects.filter(owner=request.user, window__kind='pat',
+                                                        window__year=item.window.year, state='exempt').exists():
             raise ValidationError('Selecciona y guarda el PAT de origen en el informe.')
-        plan = get_object_or_404(AnnualPlan.objects.select_for_update(), pk=record.data['pat_plan_id'],
-                                 owner=request.user, department=item.department, year=item.window.year)
-        if item.submitted_at and item.plan_id != plan.pk:
+        plan = get_object_or_404(AnnualPlan.objects.select_for_update(), pk=pat_id,
+                                 owner=request.user, department=item.department, year=item.window.year) if pat_id else None
+        if item.submitted_at and item.plan_id != (plan.pk if plan else None):
             raise ValidationError('Un informe enviado no puede cambiar de PAT de origen.')
         entries = EntryInput(data=entries_from_record(record), many=True)
         entries.is_valid(raise_exception=True)
@@ -481,7 +514,7 @@ class ControlViewSet(viewsets.ViewSet):
         item.save()
         log_event(request.user, 'saved', item, extra={
             'version': item.version, 'record_id': str(record.pk), 'record_version': record.version,
-            'plan_id': str(plan.pk), 'entries': item.entries,
+            'plan_id': str(plan.pk) if plan else None, 'entries': item.entries,
         })
         return Response(item_data(item, request.user))
 
@@ -499,26 +532,21 @@ class ControlViewSet(viewsets.ViewSet):
     @action(detail=False, methods=['post'], url_path=r'exemptions/(?P<item_id>\d+)')
     @transaction.atomic
     def exemption(self, request, item_id=None):
-        """Exime solo entregas nunca enviadas; revocar conserva la decisión en auditoría."""
+        """Compatibilidad con decisiones históricas del titular."""
         require_admin(request.user)
         values = parsed(ExemptionInput, request.data)
         item = locked_item(request.user, item_id)
         guard_version(item, values['version'])
-        if item.window.kind != 'report' or item.submitted_at:
-            raise ValidationError('Solo puede exentarse un informe asignado que nunca se envió.')
+        if item.submitted_at:
+            raise ValidationError('Solo puede exentarse una entrega que nunca se envió.')
         if values['revoke']:
             if item.state != 'exempt':
                 raise ValidationError('La entrega no tiene una exención vigente.')
             item.state = 'draft'
             action = 'exemption_revoked'
         else:
-            if item.state != 'draft':
-                raise ValidationError('Solo se exime una entrega pendiente sin enviar.')
-            item.state = 'exempt'
-            item.exemption_reason = values['reason']
-            item.exempted_by = request.user
-            item.exempted_at = timezone.now()
-            action = 'exempted'
+            grant_exemption(item, request.user, values['reason'])
+            return Response(item_data(item, request.user))
         item.version += 1
         item.save()
         log_event(request.user, action, item, values['reason'], {
@@ -526,6 +554,42 @@ class ControlViewSet(viewsets.ViewSet):
             'exempted_at': item.exempted_at, 'exempted_by': item.exempted_by_id,
         })
         return Response(item_data(item, request.user))
+
+    @extend_schema(request=ExemptionRequestInput, responses=OpenApiTypes.OBJECT)
+    @action(detail=False, methods=['post'], url_path='exemption-requests')
+    @transaction.atomic
+    def request_exemption(self, request):
+        values = parsed(ExemptionRequestInput, request.data)
+        item = locked_item(request.user, values['obligation'])
+        if item.owner_id != request.user.pk or item.state != 'draft' or item.submitted_at:
+            raise PermissionDenied('Solicita la exención de una entrega propia pendiente y nunca enviada.')
+        if item.exemption_requests.filter(status='pending').exists():
+            raise ValidationError('Ya tienes una solicitud de exención pendiente para esta entrega.')
+        application = ExemptionRequest.objects.create(obligation=item, reason=values['reason'])
+        log_event(request.user, 'exemption_requested', item, values['reason'], {'request': application.pk})
+        return Response({'id': application.pk, 'status': application.status}, status=201)
+
+    @extend_schema(request=ExemptionDecisionInput, responses=OpenApiTypes.OBJECT)
+    @action(detail=False, methods=['post'], url_path=r'exemption-requests/(?P<request_id>\d+)/decide')
+    @transaction.atomic
+    def decide_exemption(self, request, request_id=None):
+        require_admin(request.user)
+        values = parsed(ExemptionDecisionInput, request.data)
+        initial = get_object_or_404(ExemptionRequest, pk=request_id)
+        item = locked_item(request.user, initial.obligation_id)
+        application = ExemptionRequest.objects.select_for_update().get(pk=initial.pk)
+        if application.status != 'pending':
+            raise ValidationError('La solicitud ya fue resuelta.')
+        if values['granted']:
+            grant_exemption(item, request.user, application.reason)
+        application.status = 'granted' if values['granted'] else 'denied'
+        application.decision_note = values['note']
+        application.decided_by = request.user
+        application.decided_at = timezone.now()
+        application.save()
+        log_event(request.user, 'exemption_decided', item, values['note'],
+                  {'request': application.pk, 'status': application.status, 'version': item.version})
+        return Response({'id': application.pk, 'status': application.status})
 
     @extend_schema(request=HistoricalAccessInput, responses=OpenApiTypes.OBJECT)
     @action(detail=False, methods=['post'], url_path=r'historical-access/(?P<item_id>\d+)')

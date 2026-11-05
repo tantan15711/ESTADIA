@@ -6,6 +6,7 @@ import { controlApi, dateLabel } from './api';
 export default function ActionAssessmentPanel({ metrics, people = [], admin, busy, run }) {
   const [role, setRole] = useState('');
   const [personId, setPersonId] = useState('');
+  const [decisionFilter, setDecisionFilter] = useState('all');
   const [selected, setSelected] = useState(null);
   const [fulfilled, setFulfilled] = useState('');
   const [reason, setReason] = useState('');
@@ -23,7 +24,10 @@ export default function ActionAssessmentPanel({ metrics, people = [], admin, bus
     .map((metric) => [String(metric.owner_id), metric])).values()]
     .sort((a, b) => a.owner_name.localeCompare(b.owner_name, 'es'));
   const visibleMetrics = actions.filter((metric) => (!role || metric.owner_role === role)
-    && (!personId || String(metric.owner_id) === personId));
+    && (!personId || String(metric.owner_id) === personId)
+    && (decisionFilter === 'all' || (decisionFilter === 'decided'
+      ? Boolean(metric.assessment && !metric.assessment.stale)
+      : !metric.assessment || metric.assessment.stale)));
   const current = visibleMetrics.find((metric) => metric.action === selected);
   const confirmed = visibleMetrics.filter((metric) => metric.assessment && !metric.assessment.stale && metric.assessment.fulfilled).length;
   const pending = visibleMetrics.filter((metric) => !metric.assessment || metric.assessment.stale).length;
@@ -49,9 +53,14 @@ export default function ActionAssessmentPanel({ metrics, people = [], admin, bus
         <option value="">Todos los {role === 'director' ? 'directores' : 'trabajadores'}</option>
         {choices.map((person) => <option key={person.owner_id} value={person.owner_id}>{person.owner_name === person.owner ? person.owner_name : `${person.owner_name} (${person.owner})`}</option>)}
       </select></label>}
+      <label>Estado del dictamen<select value={decisionFilter} onChange={(event) => { setDecisionFilter(event.target.value); setSelected(null); }}>
+        <option value="all">Todas las acciones</option>
+        <option value="decided">Ya dictaminadas</option>
+        <option value="pending">Pendientes de dictamen o revisión</option>
+      </select></label>
     </div>
     {visibleMetrics.length ? <p><strong>{confirmed} de {visibleMetrics.length}</strong> acciones dictaminadas como cumplidas por Planeación. {pending} pendientes de dictamen o de revisión.</p>
-      : <p className="empty">No hay acciones de PAT aceptados para esta selección.</p>}
+      : <p className="empty">{decisionFilter === 'all' ? 'No hay acciones de PAT aceptados para esta selección.' : 'No hay acciones con este estado para la selección.'}</p>}
     {!!visibleMetrics.length && <div className="table-scroll"><table className="records-table annual-assessment-table"><thead><tr>
       <th>Persona / Área</th><th>Actividad</th><th>Unidad</th><th>Meses programados</th><th>Meses realizados</th><th>Avance por meses</th><th>Dictamen de Planeación</th>{admin && <th></th>}
     </tr></thead><tbody>{visibleMetrics.map((metric) => {
