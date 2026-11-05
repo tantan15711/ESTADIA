@@ -1,5 +1,6 @@
 /* Panel operativo: tablas, bandas y controles compactos; desplazamiento local en movil. */
 .control-section-heading{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:22px 0}
+.calendar-year-nav{display:flex;align-items:center;justify-content:center;gap:16px;margin:0 0 18px}.calendar-year-nav strong{min-width:150px;text-align:center}.calendar-year-nav .icon-button{min-width:44px}
 .control-page .records-table th{white-space:nowrap}.control-page .records-table button{white-space:nowrap;min-width:90px}.control-page .report-summary-table{min-width:1400px}.report-summary-table td:not(:first-child){white-space:nowrap}
 .report-legend{display:flex;gap:24px;flex-wrap:wrap;font-size:13px;margin-bottom:14px}.report-legend span{display:flex;align-items:center;gap:8px}.report-legend i{display:inline-block;width:12px;height:12px}.submitted-key{background:#326e99}.accepted-key{background:#237050}
 .report-chart{border-top:1px solid var(--line);margin-bottom:22px;max-height:480px;overflow-y:auto}

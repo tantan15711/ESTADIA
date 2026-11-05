@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CalendarDays, Edit3, Save, UserPlus } from 'lucide-react';
+import { CalendarDays, ChevronLeft, ChevronRight, Edit3, Save, UserPlus } from 'lucide-react';
 import { controlApi, dateLabel, localDateTime } from './api';
 import { FIRST_EXERCISE_YEAR, nextWindowPeriod } from './periods';
 
@@ -7,9 +7,13 @@ const empty = (windows = []) => ({ ...nextWindowPeriod(windows), opens_at: '', c
 
 /** Configurar fechas y elegir destinatarios son operaciones independientes. */
 export default function CalendarPanel({ data, run, busy }) {
+  const currentYear = Math.max(FIRST_EXERCISE_YEAR, new Date().getFullYear());
+  const [visibleYear, setVisibleYear] = useState(currentYear);
   const [draft, setDraft] = useState(() => empty(data.windows));
   const [assignment, setAssignment] = useState({ window: '', owners: [] });
   const [search, setSearch] = useState('');
+  const year = Math.min(visibleYear, currentYear);
+  const yearWindows = data.windows.filter((period) => Number(period.year) === year);
   const selectedWindow = data.windows.find((period) => period.id === assignment.window);
   const assignedIds = new Set(selectedWindow?.kind === 'evaluation'
     ? (data.evaluation_assignments || []).filter((item) => item.window_id === assignment.window).map((item) => item.owner_id)
@@ -34,10 +38,15 @@ export default function CalendarPanel({ data, run, busy }) {
     });
   }
   return <>
+    <nav className="calendar-year-nav" aria-label="Navegar por año de los periodos">
+      <button type="button" className="icon-button" aria-label="Año anterior" title="Año anterior" disabled={year <= FIRST_EXERCISE_YEAR} onClick={() => setVisibleYear(year - 1)}><ChevronLeft size={18} /></button>
+      <strong aria-live="polite">Periodos de {year}</strong>
+      <button type="button" className="icon-button" aria-label="Año siguiente" title="Año siguiente" disabled={year >= currentYear} onClick={() => setVisibleYear(year + 1)}><ChevronRight size={18} /></button>
+    </nav>
     <div className="table-scroll"><table className="records-table"><thead><tr><th>Periodo</th><th>Apertura</th><th>Cierre</th><th>Captura</th><th></th></tr></thead><tbody>
-      {data.windows.map((w) => <tr key={w.id}><td>{w.label}</td><td>{dateLabel(w.opens_at)}</td><td>{dateLabel(w.closes_at)}</td><td>{w.enabled ? 'Habilitada' : 'Deshabilitada'}</td><td><button title={`Editar ${w.label}`} aria-label={`Editar ${w.label}`} className="icon-button" onClick={() => setDraft({ ...w, opens_at: localDateTime(w.opens_at), closes_at: localDateTime(w.closes_at) })}><Edit3 size={17} /></button></td></tr>)}
+      {yearWindows.map((w) => <tr key={w.id}><td>{w.label}</td><td>{dateLabel(w.opens_at)}</td><td>{dateLabel(w.closes_at)}</td><td>{w.enabled ? 'Habilitada' : 'Deshabilitada'}</td><td><button title={`Editar ${w.label}`} aria-label={`Editar ${w.label}`} className="icon-button" onClick={() => setDraft({ ...w, opens_at: localDateTime(w.opens_at), closes_at: localDateTime(w.closes_at) })}><Edit3 size={17} /></button></td></tr>)}
     </tbody></table></div>
-    {!data.windows.length && <p className="empty">No hay periodos configurados.</p>}
+    {!yearWindows.length && <p className="empty">No hay periodos configurados para {year}.</p>}
     <form className="control-section" onSubmit={save}><h2><CalendarDays size={19} />{draft.id ? 'Editar periodo' : 'Nuevo periodo'}</h2><fieldset disabled={busy} className="control-grid">
       <label>Formato<select value={draft.kind} disabled={!!draft.id} onChange={(e) => setDraft({ ...draft, kind: e.target.value, quarter: e.target.value === 'report' ? draft.year === FIRST_EXERCISE_YEAR ? 4 : 1 : 0, evaluation_open: false })}><option value="pat">PAT</option><option value="report">Informe Trimestral</option><option value="evaluation">Evaluación del PAT</option></select></label>
       <label>Ejercicio<input required type="number" min={FIRST_EXERCISE_YEAR} max="2100" value={draft.year} disabled={!!draft.id} onChange={(e) => setDraft({ ...draft, year: Number(e.target.value), quarter: draft.kind !== 'report' ? 0 : Number(e.target.value) === FIRST_EXERCISE_YEAR ? 4 : 1 })} /></label>
